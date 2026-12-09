@@ -55,3 +55,11 @@ struct SplitMix {
         return z ^ (z >> 31)
     }
 }
+
+struct RoundLog: Identifiable {
+    let id = UUID()
+    let title: String
+    let artist: String
+    let points: Int
+    let won: Bool
+}

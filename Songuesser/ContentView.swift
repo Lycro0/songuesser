@@ -52,7 +52,19 @@ struct HomeView: View {
                         ArtistPicker()
                     }
                     section("Era") {
-                        chipRow(Era.allCases, selected: game.era) { game.era = $0 }
+                        VStack(alignment: .leading, spacing: 10) {
+                            chipRow(Era.allCases, selected: game.era) { game.era = $0 }
+                            if game.era == .custom { YearRangePicker() }
+                        }
+                    }
+                    section("Game length", footer: game.rounds == 0 ? "Play forever, no score." : "Score up to 500 points per round, fewer with later guesses and hints.") {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach([0, 5, 10, 20], id: \.self) { n in
+                                    Chip(title: n == 0 ? "Endless" : "\(n) rounds", selected: game.rounds == n) { game.rounds = n }
+                                }
+                            }
+                        }
                     }
                     section("Difficulty", footer: game.difficulty.blurb) {
                         chipRow(Difficulty.allCases, selected: game.difficulty) { game.difficulty = $0 }
@@ -241,6 +253,9 @@ struct SettingsView: View {
                     Toggle("Haptics", isOn: $game.hapticsOn)
                     Toggle("Hints button", isOn: $game.hintsOn)
                 }
+                Section("Gameplay") {
+                    Toggle("Skip remixes, live & instrumentals", isOn: $game.cleanOnly)
+                }
                 Section("Spotify") {
                     if spotify.isLoggedIn {
                         LabeledContent("Signed in as", value: spotify.displayName ?? "…")
@@ -362,5 +377,32 @@ struct ArtistPicker: View {
             if Task.isCancelled { return }
             if let r = try? await ITunes.artistSuggestions(t), !Task.isCancelled { results = r }
         }
+    }
+}
+
+// MARK: - Year range
+
+struct YearRangePicker: View {
+    @EnvironmentObject var game: GameModel
+
+    var body: some View {
+        HStack(spacing: 10) {
+            yearMenu("From", $game.yearFrom)
+            Image(systemName: "arrow.right").foregroundColor(.gray)
+            yearMenu("To", $game.yearTo)
+        }
+        .card(10)
+    }
+
+    private func yearMenu(_ title: String, _ selection: Binding<Int>) -> some View {
+        HStack(spacing: 4) {
+            Text(title).appFont(13).foregroundColor(.gray)
+            Picker(title, selection: selection) {
+                ForEach(Array((1950...2026).reversed()), id: \.self) { Text(String($0)).tag($0) }
+            }
+            .pickerStyle(.menu)
+            .tint(Theme.accent)
+        }
+        .frame(maxWidth: .infinity)
     }
 }

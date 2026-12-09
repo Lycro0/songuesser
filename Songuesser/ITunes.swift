@@ -95,3 +95,20 @@ enum Deezer {
         return match?.picture_xl.flatMap { URL(string: $0) }
     }
 }
+
+/// True if `songArtist` is the wanted artist (or lists them as one of several collaborators).
+func artistMatches(_ songArtist: String, _ wanted: String) -> Bool {
+    let w = normalize(wanted)
+    guard !w.isEmpty else { return false }
+    if normalize(songArtist) == w { return true }
+    let delimited = songArtist.replacingOccurrences(
+        of: "\\s+(?:&|feat\\.?|ft\\.?|featuring|with|x|×|and)\\s+|,\\s*|/",
+        with: "|", options: [.regularExpression, .caseInsensitive])
+    return delimited.split(separator: "|").contains { normalize(String($0)) == w }
+}
+
+/// Remixes, live takes, instrumentals, karaoke etc.
+func isAltVersion(_ title: String) -> Bool {
+    title.range(of: "[\\(\\[\\-–—][^\\)\\]]*\\b(live|remix|instrumental|karaoke|acoustic|sped up|slowed|reverb|tribute|cover|demo|mix|edit|ver\\.?|version)\\b",
+                options: [.regularExpression, .caseInsensitive]) != nil
+}

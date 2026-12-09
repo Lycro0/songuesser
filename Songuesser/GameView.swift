@@ -15,8 +15,10 @@ struct GameView: View {
                         clipBar
                         if let n = game.notice { Text(n).appFont(12).foregroundColor(.orange).multilineTextAlignment(.center) }
                         content
-                        guessList
-                        hintList
+                        if !game.showSummary {
+                            guessList
+                            hintList
+                        }
                     }
                     .padding(.horizontal, 18).padding(.vertical, 12)
                 }
@@ -51,12 +53,19 @@ struct GameView: View {
             Spacer()
             VStack(spacing: 1) {
                 Text(game.isDaily ? "Daily challenge" : game.genre.name).appFont(16, .bold).foregroundColor(.white)
-                Text(game.isDaily ? "All genres" : "\(game.era.rawValue) · \(game.difficulty.rawValue) · \(game.mode.rawValue)")
+                Text(game.isDaily ? "All genres" : (game.rounds > 0 ? "Round \(min(game.roundNumber, game.rounds))/\(game.rounds) · " : "") + "\(game.eraLabel) · \(game.difficulty.rawValue)")
                     .appFont(11).foregroundColor(.gray)
             }
             Spacer()
-            Label("\(game.stats.streak)", systemImage: "flame.fill").appFont(14, .bold).foregroundColor(.orange)
-                .frame(width: 44, alignment: .trailing)
+            Group {
+                if game.rounds > 0 && !game.isDaily {
+                    Label("\(game.score)", systemImage: "star.fill").foregroundColor(Theme.accent)
+                } else {
+                    Label("\(game.stats.streak)", systemImage: "flame.fill").foregroundColor(.orange)
+                }
+            }
+            .appFont(14, .bold)
+            .frame(width: 60, alignment: .trailing)
         }
     }
 
@@ -79,6 +88,7 @@ struct GameView: View {
     }
 
     @ViewBuilder private var content: some View {
+        if game.showSummary { SummaryCard() } else {
         switch game.phase {
         case .idle, .loading:
             VStack(spacing: 12) {
@@ -100,6 +110,7 @@ struct GameView: View {
             }.padding(.top, 8)
         case .won, .lost:
             ResultCard()
+        }
         }
     }
 
@@ -284,6 +295,10 @@ struct ResultCard: View {
                     .appFont(16, .bold).foregroundColor(game.phase == .won ? Theme.accent : .red)
                 Text(s.title).appFont(24, .heavy).foregroundColor(.white).multilineTextAlignment(.center)
                 Text(s.artist).appFont(16, .semibold).foregroundColor(.gray)
+                if game.rounds > 0 && !game.isDaily {
+                    Text(game.lastPoints > 0 ? "+\(game.lastPoints) pts" : "No points")
+                        .appFont(15, .bold).foregroundColor(Theme.accent)
+                }
 
                 HStack(spacing: 8) {
                     if let a = s.album { tag(a, "opticaldisc") }
@@ -315,7 +330,7 @@ struct ResultCard: View {
                         Text(m).appFont(12).foregroundColor(spOK ? Theme.accent : .orange).multilineTextAlignment(.center)
                     }
                     if !game.isDaily {
-                        PrimaryButton(title: "Next song", icon: "forward.end.fill") { Task { await game.newRound() } }
+                        PrimaryButton(title: game.nextTitle, icon: "forward.end.fill") { game.nextRound() }
                     } else {
                         PrimaryButton(title: "Back to menu", icon: "house.fill") { game.close() }
                     }
@@ -364,5 +379,44 @@ struct ResultCard: View {
             .padding(.horizontal, 10).padding(.vertical, 6)
             .background(Color.white.opacity(0.08)).foregroundColor(.white)
             .clipShape(Capsule())
+    }
+}
+
+// MARK: - Summary
+
+struct SummaryCard: View {
+    @EnvironmentObject var game: GameModel
+    @Environment(\.arcade) private var arcade
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Text("Game over").appFont(26, .heavy).foregroundColor(.white)
+            Text("\(game.score)").appFont(56, .heavy).foregroundColor(Theme.accent)
+            Text("points · \(game.roundLog.filter { $0.won }.count)/\(game.roundLog.count) correct")
+                .appFont(14).foregroundColor(.gray)
+            VStack(spacing: 6) {
+                ForEach(game.roundLog) { r in
+                    HStack(spacing: 10) {
+                        Image(systemName: r.won ? "checkmark.circle.fill" : "xmark.circle.fill")
+                            .foregroundColor(r.won ? Theme.accent : .red)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(r.title).appFont(14, .semibold).foregroundColor(.white).lineLimit(1)
+                            Text(r.artist).appFont(12).foregroundColor(.gray).lineLimit(1)
+                        }
+                        Spacer()
+                        Text("+\(r.points)").appFont(14, .bold).foregroundColor(.white)
+                    }
+                    .card(10)
+                }
+            }
+            ShareLink(item: game.summaryText) {
+                Label("Share score", systemImage: "square.and.arrow.up")
+                    .appFont(16, .bold).frame(maxWidth: .infinity, minHeight: 50)
+                    .background(Color.white.opacity(0.1)).foregroundColor(.white)
+                    .clipShape(RoundedRectangle(cornerRadius: arcade ? 3 : 14, style: .continuous))
+            }
+            PrimaryButton(title: "Play again", icon: "arrow.clockwise") { game.start() }
+            PrimaryButton(title: "Back to menu", icon: "house.fill", filled: false) { game.close() }
+        }
     }
 }

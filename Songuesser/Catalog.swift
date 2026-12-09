@@ -2,7 +2,7 @@ import SwiftUI
 
 enum Era: String, CaseIterable, Identifiable {
     case all = "All years", y2020s = "2020s", y2010s = "2010s", y2000s = "2000s"
-    case y1990s = "1990s", y1980s = "1980s", y1970s = "1970s", classic = "Pre-1970"
+    case y1990s = "1990s", y1980s = "1980s", y1970s = "1970s", classic = "Pre-1970", custom = "Custom range"
     var id: String { rawValue }
     var range: ClosedRange<Int> {
         switch self {
@@ -14,6 +14,7 @@ enum Era: String, CaseIterable, Identifiable {
         case .y1980s: return 1980...1989
         case .y1970s: return 1970...1979
         case .classic: return 1900...1969
+        case .custom: return 1900...2100
         }
     }
 }

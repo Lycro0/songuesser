@@ -15,6 +15,11 @@ final class GameModel: ObservableObject {
     @Published var mode: GuessMode { didSet { d.set(mode.rawValue, forKey: "mode") } }
     @Published var profile: ClipProfile { didSet { d.set(profile.rawValue, forKey: "profile") } }
     /// When not empty, only these artists are played (overrides the genre).
+    @Published var yearFrom: Int { didSet { d.set(yearFrom, forKey: "yearFrom") } }
+    @Published var yearTo: Int { didSet { d.set(yearTo, forKey: "yearTo") } }
+    /// 0 = endless, otherwise a fixed number of rounds with a score.
+    @Published var rounds: Int { didSet { d.set(rounds, forKey: "rounds") } }
+    @Published var cleanOnly: Bool { didSet { d.set(cleanOnly, forKey: "cleanOnly") } }
     @Published var customArtists: [String] { didSet { d.set(customArtists, forKey: "customArtists") } }
 
     // MARK: Settings (persisted)
@@ -34,6 +39,11 @@ final class GameModel: ObservableObject {
     @Published var toast: Toast?
     @Published var notice: String?
     @Published var isDaily = false
+    @Published var roundNumber = 1
+    @Published var score = 0
+    @Published var lastPoints = 0
+    @Published var roundLog: [RoundLog] = []
+    @Published var showSummary = false
     @Published var steps: [Double] = ClipProfile.fast.steps
 
     // MARK: Stats / daily
@@ -79,6 +89,10 @@ final class GameModel: ObservableObject {
         mode = GuessMode(rawValue: d.string(forKey: "mode") ?? "") ?? .song
         profile = ClipProfile(rawValue: d.string(forKey: "profile") ?? "") ?? .fast
         customArtists = d.stringArray(forKey: "customArtists") ?? []
+        yearFrom = d.object(forKey: "yearFrom") as? Int ?? 2010
+        yearTo = d.object(forKey: "yearTo") as? Int ?? 2020
+        rounds = d.object(forKey: "rounds") as? Int ?? 0
+        cleanOnly = d.object(forKey: "cleanOnly") as? Bool ?? true
         volume = d.object(forKey: "volume") as? Double ?? 0.8
         hapticsOn = d.object(forKey: "haptics") as? Bool ?? true
         hintsOn = d.object(forKey: "hintsOn") as? Bool ?? true
@@ -89,8 +103,29 @@ final class GameModel: ObservableObject {
 
     // MARK: Rounds
 
+    func yearRange(for e: Era) -> ClosedRange<Int> {
+        e == .custom ? min(yearFrom, yearTo)...max(yearFrom, yearTo) : e.range
+    }
+    var eraLabel: String { era == .custom ? "\(min(yearFrom, yearTo))–\(max(yearFrom, yearTo))" : era.rawValue }
+    var totalRounds: Int { isDaily ? 1 : rounds }
+    var nextTitle: String {
+        if rounds == 0 { return "Next song" }
+        return roundNumber < rounds ? "Next round (\(roundNumber + 1)/\(rounds))" : "See results"
+    }
+
+    func nextRound() {
+        if rounds > 0 && roundNumber >= rounds {
+            clip.stop()
+            showSummary = true
+        } else {
+            roundNumber += 1
+            Task { await newRound() }
+        }
+    }
+
     func start(daily: Bool = false) {
         isDaily = daily
+        roundNumber = 1; score = 0; lastPoints = 0; roundLog = []; showSummary = false
         inGame = true
         Task { await newRound() }
     }
@@ -118,16 +153,21 @@ final class GameModel: ObservableObject {
         for attempt in 0..<10 {
             if attempt == 7 && activeEra != .all {
                 activeEra = .all
-                notice = "No \(wantedEra.rawValue) songs found for this genre, so I'm playing all years."
+                notice = "No \(eraLabel) songs found for this genre, so I'm playing all years."
             }
             let artist = pool[rand(pool.count)]
             do {
                 var songs = try await ITunes.songs(term: artist, limit: diff.depth, byArtist: true)
-                let na = normalize(artist)
-                let same = songs.filter { normalize($0.artist).contains(na) }
-                if !same.isEmpty { songs = same }
+                // Strict: the song's artist must really be the wanted artist (no loose title matches).
+                songs = songs.filter { artistMatches($0.artist, artist) }
+                // Short K-Pop names (V, IU, CL, Rain...) collide with other artists, so also require the K-Pop genre tag.
+                if normalize(artist).count <= 5 && GenreDef.specific[0].artists.contains(artist) {
+                    songs = songs.filter { $0.genre == "K-Pop" }
+                }
+                if cleanOnly { songs = songs.filter { !isAltVersion($0.title) } }
                 if activeEra != .all {
-                    songs = songs.filter { s in s.year.map { activeEra.range.contains($0) } ?? false }
+                    let range = yearRange(for: activeEra)
+                    songs = songs.filter { s in s.year.map { range.contains($0) } ?? false }
                 }
                 songs.sort { $0.id < $1.id }
                 guard !songs.isEmpty else { continue }
@@ -227,7 +267,16 @@ final class GameModel: ObservableObject {
             dailyResult = "\(dayNumber):\(won ? "W" : "L"):\(stage + 1)"
             d.set(dailyResult, forKey: "dailyResult")
         }
+        let pts = won ? max(25, 500 - 100 * stage - 50 * hintLevel) : 0
+        lastPoints = pts
+        score += pts
+        if let s = song { roundLog.append(RoundLog(title: s.title, artist: s.artist, points: pts, won: won)) }
         clip.play(seconds: 31)
+    }
+
+    var summaryText: String {
+        let correct = roundLog.filter { $0.won }.count
+        return "Songuesser · \(genre.name) · \(eraLabel)\n\(score) pts · \(correct)/\(roundLog.count) correct\nBeat me: https://github.com/Lycro0/songuesser"
     }
 
     func resetStats() {
@@ -297,7 +346,7 @@ final class GameModel: ObservableObject {
             if i < guesses.count { return guesses[i].skipped ? "⬛" : "🟥" }
             return "⬜"
         }.joined()
-        let label = isDaily ? "Daily #\(dayNumber)" : "\(genre.name) · \(era.rawValue) · \(difficulty.rawValue)"
+        let label = isDaily ? "Daily #\(dayNumber)" : "\(genre.name) · \(eraLabel) · \(difficulty.rawValue)"
         let hints = hintLevel > 0 ? " (💡\(hintLevel))" : ""
         return "Songuesser \(label)\n\(row)\(hints)\nBeat me: https://github.com/Lycro0/songuesser"
     }
