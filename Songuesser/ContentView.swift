@@ -51,10 +51,8 @@ struct HomeView: View {
                     header
                     dailyCard
                     section("Genre") {
-                        GlassGroup(spacing: 10) {
-                            LazyVGrid(columns: columns, spacing: 10) {
-                                ForEach(game.availableGenres) { g in genreTile(g) }
-                            }
+                        LazyVGrid(columns: columns, spacing: 10) {
+                            ForEach(game.availableGenres) { g in genreTile(g) }
                         }
                     }
                     section("Only these artists", footer: game.customArtists.isEmpty
