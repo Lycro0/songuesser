@@ -48,6 +48,7 @@ final class GameModel: ObservableObject {
     @Published var showSummary = false
     @Published var themeColor: Color?
     @Published var flash: Flash?
+    @Published var spread: Spread?
     @Published var shake = 0
     @Published var steps: [Double] = ClipProfile.fast.steps
 
@@ -63,6 +64,7 @@ final class GameModel: ObservableObject {
     private var albumIDs: [Int: [Int]] = [:]
     private var trackCache: [Int: [Song]] = [:]
     private var flashTask: Task<Void, Never>?
+    private var spreadTask: Task<Void, Never>?
     private var toastTask: Task<Void, Never>?
 
     var finished: Bool { phase == .won || phase == .lost }
@@ -147,6 +149,7 @@ final class GameModel: ObservableObject {
 
     func close() {
         clip.stop()
+        spreadTask?.cancel(); spread = nil
         themeColor = nil
         inGame = false
         phase = .idle
@@ -154,6 +157,7 @@ final class GameModel: ObservableObject {
 
     func newRound() async {
         clip.stop()
+        spreadTask?.cancel(); spread = nil
         phase = .loading; stage = 0; guesses = []; suggestions = []; song = nil
         hintLevel = 0; artistImage = nil; notice = carryNotice; carryNotice = nil; toast = nil
         withAnimation(.easeInOut(duration: 0.4)) { themeColor = nil }
@@ -270,7 +274,7 @@ final class GameModel: ObservableObject {
     func skip() {
         guard phase == .playing else { return }
         guesses.append(Guess(text: "Skipped", skipped: true))
-        advance()
+        advance(pulsed: false)
     }
 
     func submit(_ s: Suggestion) {
@@ -278,15 +282,13 @@ final class GameModel: ObservableObject {
         suggestions = []
         if isCorrect(s, answer: answer) {
             showToast("Correct! 🎉", good: true)
-            triggerFlash(good: true)
-            finish(won: true)
+            finish(won: true, pulsed: false)
         } else {
             guesses.append(Guess(text: s.secondary.isEmpty ? s.primary : "\(s.primary) – \(s.secondary.components(separatedBy: " · ").first ?? "")", skipped: false))
             showToast("Not quite", good: false)
             triggerFlash(good: false)
             shake += 1
-            Haptics.error()
-            advance()
+            advance(pulsed: true)
         }
     }
 
@@ -326,18 +328,21 @@ final class GameModel: ObservableObject {
         }
     }
 
-    private func advance() {
+    private func advance(pulsed: Bool) {
         if stage < steps.count - 1 {
             stage += 1
             playClip()
         } else {
-            finish(won: false)
+            finish(won: false, pulsed: pulsed)
         }
     }
 
-    private func finish(won: Bool) {
+    private func finish(won: Bool, pulsed: Bool) {
         phase = won ? .won : .lost
-        if won { Haptics.success() } else { Haptics.error() }
+        if !pulsed {
+            triggerFlash(good: won)
+            if !won { shake += 1 }
+        }
         let counts = !(isDaily && dailyDone)
         if counts {
             stats.played += 1
@@ -368,18 +373,34 @@ final class GameModel: ObservableObject {
         lastPoints = pts
         score += pts
         if let s = song { roundLog.append(RoundLog(title: s.title, artist: s.artist, points: pts, won: won)) }
-        if let s = song { loadTheme(for: s) }
+        celebrate(won: won)
         clip.play(seconds: 31)
     }
 
-    /// Recolours the app to match the album cover once the round is over.
-    private func loadTheme(for s: Song) {
-        guard let url = s.thumbURL ?? s.artworkURL else { return }
-        Task {
-            guard let (data, _) = try? await URLSession.shared.data(from: url),
-                  let img = UIImage(data: data), let c = CoverColor.dominant(img) else { return }
-            if song?.id == s.id { withAnimation(.easeInOut(duration: 0.7)) { themeColor = c } }
+    /// After the pulse: the album cover's colour spreads out from the middle of the screen, then becomes the app's accent.
+    private func celebrate(won: Bool) {
+        guard let s = song else { return }
+        spreadTask?.cancel()
+        spreadTask = Task {
+            let colorTask = Task { await coverColor(for: s) }
+            try? await Task.sleep(nanoseconds: 900_000_000)
+            let color = await colorTask.value
+            guard !Task.isCancelled, song?.id == s.id, let color else { return }
+            spread = Spread(color: color, good: won)
+            Haptics.spread(good: won)
+            try? await Task.sleep(nanoseconds: 1_300_000_000)
+            guard !Task.isCancelled, song?.id == s.id else { return }
+            withAnimation(.easeInOut(duration: 0.6)) { themeColor = color }
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            if !Task.isCancelled { withAnimation(.easeOut(duration: 0.4)) { spread = nil } }
         }
+    }
+
+    private func coverColor(for s: Song) async -> Color? {
+        guard let url = s.thumbURL ?? s.artworkURL,
+              let (data, _) = try? await URLSession.shared.data(from: url),
+              let img = UIImage(data: data) else { return nil }
+        return CoverColor.dominant(img)
     }
 
     var summaryText: String {
@@ -464,6 +485,7 @@ final class GameModel: ObservableObject {
     private func triggerFlash(good: Bool) {
         let f = Flash(good: good)
         withAnimation(.easeOut(duration: 0.15)) { flash = f }
+        Haptics.pulse(good: good)
         flashTask?.cancel()
         flashTask = Task {
             try? await Task.sleep(nanoseconds: 1_000_000_000)

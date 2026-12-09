@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 
 struct Song: Identifiable, Hashable {
     let id: Int
@@ -91,4 +91,10 @@ struct RoundLog: Identifiable {
     let artist: String
     let points: Int
     let won: Bool
+}
+
+struct Spread: Equatable {
+    let id = UUID()
+    let color: Color
+    let good: Bool
 }

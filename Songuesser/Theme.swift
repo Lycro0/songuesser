@@ -19,6 +19,54 @@ enum Haptics {
     static func tap() { if enabled { UIImpactFeedbackGenerator(style: .light).impactOccurred() } }
     static func success() { if enabled { UINotificationFeedbackGenerator().notificationOccurred(.success) } }
     static func error() { if enabled { UINotificationFeedbackGenerator().notificationOccurred(.error) } }
+
+    /// Two pulses that line up with the two on-screen pulses (peaks at 0.22s and 0.66s), then a verdict buzz.
+    /// Right = firm, even taps then a success chime. Wrong = heavy hits then the error buzz.
+    static func pulse(good: Bool) {
+        guard enabled else { return }
+        Task { @MainActor in
+            let g = UIImpactFeedbackGenerator(style: good ? .medium : .heavy)
+            g.prepare()
+            try? await Task.sleep(nanoseconds: 220_000_000)
+            g.impactOccurred(intensity: good ? 0.7 : 1.0)
+            try? await Task.sleep(nanoseconds: 440_000_000)
+            g.impactOccurred(intensity: 1.0)
+            try? await Task.sleep(nanoseconds: 220_000_000)
+            UINotificationFeedbackGenerator().notificationOccurred(good ? .success : .error)
+        }
+    }
+
+    /// Ticks while the colour spreads across the screen: a rising swell when right, a fading thud when wrong.
+    static func spread(good: Bool) {
+        guard enabled else { return }
+        Task { @MainActor in
+            let g = UIImpactFeedbackGenerator(style: good ? .rigid : .heavy)
+            g.prepare()
+            let steps = 14
+            for i in 0..<steps {
+                let f = Double(i) / Double(steps - 1)
+                g.impactOccurred(intensity: good ? 0.2 + 0.8 * f : 1.0 - 0.8 * f)
+                try? await Task.sleep(nanoseconds: UInt64((good ? 90_000_000 : 70_000_000) + (good ? 0 : Int(f * 60_000_000))))
+            }
+        }
+    }
+}
+
+/// Groups glass shapes so iOS 26 renders them in one pass (smoother, and they blend nicely).
+struct GlassGroup<Content: View>: View {
+    let spacing: CGFloat
+    @ViewBuilder var content: () -> Content
+    var body: some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: spacing) { content() }
+        } else {
+            content()
+        }
+        #else
+        content()
+        #endif
+    }
 }
 
 // MARK: - Environment

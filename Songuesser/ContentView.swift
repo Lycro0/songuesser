@@ -6,7 +6,7 @@ struct ContentView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
+        TimelineView(.periodic(from: .now, by: 2)) { ctx in
             // Cover colour wins on the result screen, otherwise the accent slowly cycles through the rainbow.
             let accent = game.themeColor ?? (reduceMotion ? Color(hue: 0.38, saturation: 0.72, brightness: 0.95) : Theme.shifting(at: ctx.date))
             TabView {
@@ -20,7 +20,7 @@ struct ContentView: View {
             .tint(accent)
             .environment(\.arcade, style == "Arcade")
             .environment(\.appAccent, accent)
-            .animation(.linear(duration: 0.5), value: ctx.date)
+            .animation(.linear(duration: 2), value: ctx.date)
             .fullScreenCover(isPresented: $game.inGame) {
                 GameView()
                     .environmentObject(game)
@@ -51,8 +51,10 @@ struct HomeView: View {
                     header
                     dailyCard
                     section("Genre") {
-                        LazyVGrid(columns: columns, spacing: 10) {
-                            ForEach(game.availableGenres) { g in genreTile(g) }
+                        GlassGroup(spacing: 10) {
+                            LazyVGrid(columns: columns, spacing: 10) {
+                                ForEach(game.availableGenres) { g in genreTile(g) }
+                            }
                         }
                     }
                     section("Only these artists", footer: game.customArtists.isEmpty

@@ -5,7 +5,10 @@ import SwiftUI
 @MainActor
 final class ClipPlayer: ObservableObject {
     @Published var isPlaying = false
-    @Published var progress: Double = 0
+    /// When the current clip started and how long it runs. The play button's ring reads these in a
+    /// TimelineView, so it animates at the display's frame rate without SwiftUI animation transactions.
+    @Published var startDate: Date?
+    @Published var duration: Double = 1
     var volume: Float = 0.8 { didSet { player?.volume = volume } }
 
     private var player: AVAudioPlayer?
@@ -34,11 +37,9 @@ final class ClipPlayer: ObservableObject {
         p.volume = volume
         p.prepareToPlay()
         p.play()
+        duration = seconds
+        startDate = Date()
         isPlaying = true
-        progress = 0
-        DispatchQueue.main.async { [weak self] in
-            withAnimation(.linear(duration: seconds)) { self?.progress = 1 }
-        }
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
             guard let self, self.token == t else { return }
             self.player?.stop()
@@ -50,6 +51,6 @@ final class ClipPlayer: ObservableObject {
         token += 1
         player?.stop()
         isPlaying = false
-        withAnimation(nil) { progress = 0 }
+        startDate = nil
     }
 }
