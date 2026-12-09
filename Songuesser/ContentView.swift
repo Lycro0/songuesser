@@ -325,8 +325,11 @@ struct SettingsView: View {
             .scrollContentBackground(.hidden)
             .background(AppBackground())
             .navigationTitle("Settings")
-            .confirmationDialog("Reset all stats?", isPresented: $confirmReset, titleVisibility: .visible) {
+            .alert("Reset all stats?", isPresented: $confirmReset) {
                 Button("Reset", role: .destructive) { game.resetStats() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This clears your streaks, win rate and best/worst artists and songs.")
             }
         }
     }
