@@ -199,6 +199,14 @@ enum CoverColor {
         return Color(hue: Double(h), saturation: Double(min(1, sat * 0.95 + 0.05)), brightness: target)
     }
 
+    /// Light tint of the cover hue, for text on the app's normal dark background.
+    static func light(_ c: Color?) -> Color {
+        guard let c else { return .white }
+        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(c).getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+        return Color(hue: Double(h), saturation: Double(min(s, 0.18)), brightness: 1.0)
+    }
+
     /// Same hue as the cover colour, darkened on bright covers and brightened on dark ones so text always has good contrast.
     static func text(on c: Color) -> Color {
         var h: CGFloat = 0, sat: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0

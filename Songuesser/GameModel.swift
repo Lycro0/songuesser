@@ -151,6 +151,7 @@ final class GameModel: ObservableObject {
     func close() {
         clip.stop()
         spreadTask?.cancel(); spread = nil
+        withAnimation(.easeOut(duration: 0.2)) { textColor = CoverColor.light(themeColor) }
         inGame = false
         phase = .idle
     }
@@ -158,6 +159,7 @@ final class GameModel: ObservableObject {
     func newRound() async {
         clip.stop()
         spreadTask?.cancel(); spread = nil
+        withAnimation(.easeOut(duration: 0.2)) { textColor = CoverColor.light(themeColor) }
         phase = .loading; stage = 0; guesses = []; suggestions = []; song = nil
         hintLevel = 0; artistImage = nil; notice = carryNotice; carryNotice = nil; toast = nil
         steps = profile.steps
@@ -384,7 +386,7 @@ final class GameModel: ObservableObject {
         Haptics.spread(good: good)
         spreadTask = Task {
             try? await Task.sleep(nanoseconds: 1_800_000_000)
-            if !Task.isCancelled { withAnimation(.easeOut(duration: 0.5)) { spread = nil } }
+            if !Task.isCancelled { withAnimation(.easeOut(duration: 0.25)) { spread = nil } }
         }
     }
 
@@ -493,20 +495,20 @@ final class GameModel: ObservableObject {
 
     private func triggerFlash(good: Bool) {
         let f = Flash(good: good)
-        withAnimation(.spring(response: 0.4, dampingFraction: 0.6)) { flash = f }
+        withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) { flash = f }
         Haptics.pulse(good: good)
         beginSpread(good: good)
         flashTask?.cancel()
         flashTask = Task {
             try? await Task.sleep(nanoseconds: 1_600_000_000)
             if Task.isCancelled { return }
-            withAnimation(.easeOut(duration: 0.35)) { if flash == f { flash = nil } }
+            withAnimation(.easeOut(duration: 0.15)) { if flash == f { flash = nil } }
         }
     }
 
     private func showToast(_ text: String, good: Bool) {
         let t = Toast(text: text, good: good)
-        withAnimation(.spring()) { toast = t }
+        withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { toast = t }
         toastTask?.cancel()
         toastTask = Task {
             try? await Task.sleep(nanoseconds: 1_600_000_000)

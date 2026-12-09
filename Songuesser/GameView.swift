@@ -93,7 +93,7 @@ struct GameView: View {
                     .glass(RoundedRectangle(cornerRadius: arcade ? 3 : 12, style: .continuous),
                            tint: current ? accent : (unlocked ? accent.opacity(0.35) : nil))
                     .shadow(color: arcade && current ? accent.opacity(0.8) : .clear, radius: 8)
-                    .animation(.easeInOut(duration: 0.25), value: game.stage)
+                    .animation(.easeOut(duration: 0.12), value: game.stage)
             }
         }
         }
@@ -141,7 +141,7 @@ struct GameView: View {
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
-        .animation(.easeInOut, value: game.guesses.count)
+        .animation(.easeOut(duration: 0.15), value: game.guesses.count)
     }
 
     @ViewBuilder private var hintList: some View {
@@ -274,7 +274,7 @@ struct PlayButton: View {
             }
             .frame(width: 128, height: 128)
             .scaleEffect(clip.isPlaying ? 1.04 : 1)
-            .animation(.easeInOut(duration: 0.3), value: clip.isPlaying)
+            .animation(.easeOut(duration: 0.12), value: clip.isPlaying)
         }
         .buttonStyle(.plain)
     }
@@ -460,7 +460,7 @@ struct FlashView: View {
             .opacity(pop ? 1 : 0)
             .allowsHitTesting(false)
             .transition(.opacity)
-            .onAppear { withAnimation(.spring(response: 0.45, dampingFraction: 0.6)) { pop = true } }
+            .onAppear { withAnimation(.spring(response: 0.25, dampingFraction: 0.65)) { pop = true } }
     }
 }
 
