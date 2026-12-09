@@ -144,15 +144,7 @@ struct AppBackground: View {
     @Environment(\.appAccent) private var envAccent
     @Environment(\.appDrift) private var drift
     var body: some View {
-        if drift {
-            // The colour drift lives here, so only this one cheap view redraws, not the whole app.
-            TimelineView(.periodic(from: .now, by: 0.1)) { ctx in
-                layers(Theme.shifting(at: ctx.date))
-                    .animation(.linear(duration: 0.1), value: ctx.date)
-            }
-        } else {
-            layers(envAccent)
-        }
+        layers(envAccent)
     }
 
     private func layers(_ accent: Color) -> some View {

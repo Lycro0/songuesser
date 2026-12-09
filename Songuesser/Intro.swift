@@ -23,21 +23,31 @@ struct IntroView: View {
     @Binding var visible: Bool
     @State private var shrink: CGFloat = 0
     @State private var vanish: CGFloat = 0
+    @State private var tagline: Double = 0
 
     var body: some View {
         GeometryReader { geo in
             IntroArt(p: shrink, screen: geo.size)
-                .scaleEffect(1 - 0.95 * vanish)
+                .scaleEffect(1 + 0.7 * vanish)
                 .opacity(1 - vanish)
                 .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .overlay(alignment: .bottom) {
+            Text("L Y C R O")
+                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                .tracking(4)
+                .foregroundStyle(Color(red: 0.09, green: 0.09, blue: 0.08).opacity(0.75))
+                .padding(.bottom, 54)
+                .opacity(shrink > 0 ? 0 : tagline)
         }
         .ignoresSafeArea()
         .contentShape(Rectangle())
         .onTapGesture { finish() }
         .onAppear {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { withAnimation(.easeInOut(duration: 0.75)) { shrink = 1 } }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.35) { withAnimation(.easeIn(duration: 0.4)) { vanish = 1 } }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { visible = false }
+            withAnimation(.easeOut(duration: 0.8).delay(0.5)) { tagline = 1 }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3.4) { withAnimation(.easeInOut(duration: 0.8)) { shrink = 1 } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4.3) { withAnimation(.easeIn(duration: 0.45)) { vanish = 1 } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4.8) { visible = false }
         }
     }
 

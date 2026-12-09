@@ -151,6 +151,23 @@ final class GameModel: ObservableObject {
         clip.volume = Float(volume)
         ambient.enabled = ambientOn
         ambient.level = Float(volume) * 0.45
+        if let c = d.array(forKey: "lastTheme") as? [Double], c.count == 3 {
+            let col = Color(red: c[0], green: c[1], blue: c[2])
+            themeColor = col
+            textColor = CoverColor.light(col)
+        }
+        ambient.supply = { [weak self] in await self?.nextAmbientTrack() }
+    }
+
+    /// The next song that would come up in the current mode: another song from the selected genre or custom artists.
+    func nextAmbientTrack() async -> AmbientTrack? {
+        let g = usingCustomArtists ? GenreDef(id: "custom", name: "", symbol: "", color: .white, artists: customArtists) : genre
+        let pool = g.pool(fraction: difficulty.fraction)
+        guard let artist = pool.randomElement(),
+              let songs = try? await ITunes.songs(term: artist, limit: 15, byArtist: true) else { return nil }
+        let ok = songs.filter { artistMatches($0.artist, artist) && !isAltVersion($0.title) && $0.previewURL != nil }
+        guard let s = ok.randomElement(), let u = s.previewURL?.absoluteString else { return nil }
+        return AmbientTrack(url: u, title: s.title, artist: s.artist)
     }
 
     // MARK: Rounds
@@ -523,6 +540,7 @@ final class GameModel: ObservableObject {
             let color = await colorTask.value
             guard !Task.isCancelled, song?.id == s.id, let color else { return }
             let shade = CoverColor.shade(color)
+            if let c = UIColor(color).cgColor.components, c.count >= 3 { d.set([Double(c[0]), Double(c[1]), Double(c[2])], forKey: "lastTheme") }
             if reduceEffects {
                 withAnimation(.easeOut(duration: 0.3)) { themeColor = color; textColor = CoverColor.text(on: shade) }
                 return

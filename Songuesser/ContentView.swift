@@ -6,11 +6,10 @@ struct ContentView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 3)) { ctx in
-            // Cover colour wins on the result screen, otherwise the accent slowly cycles through the rainbow.
-            let accent = game.themeColor ?? ((reduceMotion || game.reduceEffects) ? Color(hue: 0.38, saturation: 0.72, brightness: 0.95) : Theme.shifting(at: ctx.date))
-            let drifting = game.themeColor == nil && !(reduceMotion || game.reduceEffects)
-            TabView {
+        // The accent is always the last album cover's colour.
+        let accent = game.themeColor ?? Color(hue: 0.38, saturation: 0.72, brightness: 0.95)
+        let drifting = false
+        TabView {
                 HomeView()
                     .tabItem { Label("Play", systemImage: "play.circle.fill") }
                 StatsView()
@@ -31,7 +30,6 @@ struct ContentView: View {
                     .environment(\.appDrift, drifting)
                     .preferredColorScheme(.dark)
             }
-        }
     }
 }
 

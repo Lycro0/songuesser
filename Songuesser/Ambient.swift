@@ -14,6 +14,8 @@ final class AmbientPlayer: ObservableObject {
     private let d = UserDefaults.standard
     private(set) var tracks: [AmbientTrack] = []
     var enabled = true
+    /// Supplies fresh songs from the current genre / artists so the menu music keeps moving on instead of looping the same few.
+    var supply: (() async -> AmbientTrack?)?
     var level: Float = 0.35 { didSet { current?.setVolume(level, fadeDuration: 0.3) } }
 
     private var current: AVAudioPlayer?
@@ -79,7 +81,15 @@ final class AmbientPlayer: ObservableObject {
 
         while !Task.isCancelled {
             let wait = max(1, player.duration - fade - player.currentTime)
-            let next = tracks.filter { $0.url != track.url }.randomElement() ?? track
+            var next = tracks.filter { $0.url != track.url }.randomElement() ?? track
+            if let fresh = await supply?(), fresh.url != track.url {
+                next = fresh
+                if !tracks.contains(where: { $0.url == fresh.url }) {
+                    tracks.append(fresh)
+                    if tracks.count > 40 { tracks.remove(at: Int.random(in: 1..<tracks.count)) }
+                    if let data = try? JSONEncoder().encode(tracks) { d.set(data, forKey: "ambientTracks") }
+                }
+            }
             async let upcoming = load(next)
             try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
             if Task.isCancelled { return }
