@@ -340,7 +340,7 @@ final class GameModel: ObservableObject {
     private func finish(won: Bool, pulsed: Bool) {
         phase = won ? .won : .lost
         if !pulsed {
-            triggerFlash(good: won)
+            if spread == nil { triggerFlash(good: won) }
             if !won { shake += 1 }
         }
         let counts = !(isDaily && dailyDone)
@@ -378,21 +378,30 @@ final class GameModel: ObservableObject {
     }
 
     /// After the pulse: the album cover's colour spreads out from the middle of the screen, then becomes the app's accent.
+    /// Green (right) or red (wrong) spreads out from the middle of the screen. For a wrong guess mid-round it fades away.
+    private func beginSpread(good: Bool) {
+        spreadTask?.cancel()
+        spread = Spread(color: good ? .green : .red, good: good)
+        Haptics.spread(good: good)
+        spreadTask = Task {
+            try? await Task.sleep(nanoseconds: 1_800_000_000)
+            if !Task.isCancelled { withAnimation(.easeOut(duration: 0.5)) { spread = nil } }
+        }
+    }
+
+    /// Round over: the green/red spread slowly turns into the album cover's colours, which then stay until the next round.
     private func celebrate(won: Bool) {
         guard let s = song else { return }
         spreadTask?.cancel()
         spreadTask = Task {
             let colorTask = Task { await coverColor(for: s) }
-            try? await Task.sleep(nanoseconds: 900_000_000)
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
             let color = await colorTask.value
             guard !Task.isCancelled, song?.id == s.id, let color else { return }
-            spread = Spread(color: color, good: won)
-            Haptics.spread(good: won)
-            try? await Task.sleep(nanoseconds: 1_300_000_000)
-            guard !Task.isCancelled, song?.id == s.id else { return }
-            withAnimation(.easeInOut(duration: 0.6)) { themeColor = color }
-            try? await Task.sleep(nanoseconds: 700_000_000)
-            if !Task.isCancelled { withAnimation(.easeOut(duration: 0.4)) { spread = nil } }
+            withAnimation(.easeInOut(duration: 2.5)) {
+                spread?.to = color
+                themeColor = color
+            }
         }
     }
 
@@ -484,11 +493,12 @@ final class GameModel: ObservableObject {
 
     private func triggerFlash(good: Bool) {
         let f = Flash(good: good)
-        withAnimation(.easeOut(duration: 0.15)) { flash = f }
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.6)) { flash = f }
         Haptics.pulse(good: good)
+        beginSpread(good: good)
         flashTask?.cancel()
         flashTask = Task {
-            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            try? await Task.sleep(nanoseconds: 1_600_000_000)
             if Task.isCancelled { return }
             withAnimation(.easeOut(duration: 0.35)) { if flash == f { flash = nil } }
         }

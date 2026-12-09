@@ -20,20 +20,10 @@ enum Haptics {
     static func success() { if enabled { UINotificationFeedbackGenerator().notificationOccurred(.success) } }
     static func error() { if enabled { UINotificationFeedbackGenerator().notificationOccurred(.error) } }
 
-    /// Two pulses that line up with the two on-screen pulses (peaks at 0.22s and 0.66s), then a verdict buzz.
-    /// Right = firm, even taps then a success chime. Wrong = heavy hits then the error buzz.
+    /// Verdict buzz at the moment the colour starts spreading.
     static func pulse(good: Bool) {
         guard enabled else { return }
-        Task { @MainActor in
-            let g = UIImpactFeedbackGenerator(style: good ? .medium : .heavy)
-            g.prepare()
-            try? await Task.sleep(nanoseconds: 220_000_000)
-            g.impactOccurred(intensity: good ? 0.7 : 1.0)
-            try? await Task.sleep(nanoseconds: 440_000_000)
-            g.impactOccurred(intensity: 1.0)
-            try? await Task.sleep(nanoseconds: 220_000_000)
-            UINotificationFeedbackGenerator().notificationOccurred(good ? .success : .error)
-        }
+        UINotificationFeedbackGenerator().notificationOccurred(good ? .success : .error)
     }
 
     /// Ticks while the colour spreads across the screen: a rising swell when right, a fading thud when wrong.

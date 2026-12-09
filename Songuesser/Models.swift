@@ -95,6 +95,7 @@ struct RoundLog: Identifiable {
 
 struct Spread: Equatable {
     let id = UUID()
-    let color: Color
+    var color: Color
+    var to: Color? = nil
     let good: Bool
 }

@@ -10,7 +10,7 @@ struct GameView: View {
         ZStack {
             AppBackground()
             if let sp = game.spread {
-                SpreadView(color: sp.color).id(sp.id).transition(.opacity)
+                SpreadView(color: sp.color, to: sp.to).id(sp.id).transition(.opacity)
             }
             VStack(spacing: 0) {
                 topBar.padding(.horizontal, 18).padding(.top, 8)
@@ -445,56 +445,34 @@ struct SummaryCard: View {
 
 struct FlashView: View {
     let good: Bool
-    @State private var on = false
     @State private var pop = false
 
-    /// Two full-screen pulses (green = right, red = wrong); the haptics are timed to the peaks.
+    /// No screen flashing: just a white tick or cross that pops in.
     var body: some View {
-        let color: Color = good ? .green : .red
-        ZStack {
-            color.opacity(on ? 0.5 : 0.06).ignoresSafeArea()
-            Image(systemName: good ? "checkmark.circle.fill" : "xmark.circle.fill")
-                .font(.system(size: 130))
-                .foregroundStyle(.white)
-                .shadow(color: color.opacity(0.9), radius: 30)
-                .scaleEffect(on ? 1.12 : 0.88)
-                .opacity(pop ? 1 : 0)
-        }
-        .allowsHitTesting(false)
-        .transition(.opacity)
-        .onAppear {
-            withAnimation(.easeOut(duration: 0.15)) { pop = true }
-            withAnimation(.easeInOut(duration: 0.22).repeatCount(4, autoreverses: true)) { on = true }
-        }
+        Image(systemName: good ? "checkmark.circle.fill" : "xmark.circle.fill")
+            .font(.system(size: 130))
+            .foregroundStyle(.white)
+            .shadow(color: (good ? Color.green : Color.red).opacity(0.8), radius: 24)
+            .scaleEffect(pop ? 1 : 0.4)
+            .opacity(pop ? 1 : 0)
+            .allowsHitTesting(false)
+            .transition(.opacity)
+            .onAppear { withAnimation(.spring(response: 0.45, dampingFraction: 0.6)) { pop = true } }
     }
 }
 
-/// The cover colour oozes out from the centre of the screen in lobes, like something spreading.
+/// Colour oozes out from the centre of the screen in lobes, like an infection. `to` crossfades slowly over it.
 struct SpreadView: View {
     let color: Color
+    var to: Color? = nil
     @State private var go = false
 
     var body: some View {
         GeometryReader { geo in
             let reach = max(geo.size.width, geo.size.height)
             ZStack {
-                ForEach(0..<9, id: \.self) { i in
-                    let angle = Double(i) / 9 * 2 * .pi + 0.4
-                    let travel = reach * CGFloat(0.22 + 0.16 * Double((i * 5) % 4) / 3)
-                    Circle()
-                        .fill(RadialGradient(colors: [color.opacity(0.85), color.opacity(0)],
-                                             center: .center, startRadius: 0, endRadius: reach * 0.5))
-                        .frame(width: reach, height: reach)
-                        .scaleEffect(go ? 1 : 0.02)
-                        .offset(x: go ? CGFloat(cos(angle)) * travel : 0, y: go ? CGFloat(sin(angle)) * travel : 0)
-                        .animation(.easeOut(duration: 1.25).delay(Double(i) * 0.04), value: go)
-                }
-                Circle()
-                    .fill(RadialGradient(colors: [color.opacity(0.9), color.opacity(0.25)],
-                                         center: .center, startRadius: 0, endRadius: reach * 0.6))
-                    .frame(width: reach * 1.4, height: reach * 1.4)
-                    .scaleEffect(go ? 1 : 0.01)
-                    .animation(.easeIn(duration: 1.2), value: go)
+                blobs(color, reach)
+                blobs(to ?? color, reach).opacity(to == nil ? 0 : 1)
             }
             .frame(width: geo.size.width, height: geo.size.height)
             .blur(radius: 20)
@@ -503,6 +481,28 @@ struct SpreadView: View {
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .onAppear { go = true }
+    }
+
+    private func blobs(_ c: Color, _ reach: CGFloat) -> some View {
+        ZStack {
+            ForEach(0..<9, id: \.self) { i in
+                let angle = Double(i) / 9 * 2 * .pi + 0.4
+                let travel = reach * CGFloat(0.22 + 0.16 * Double((i * 5) % 4) / 3)
+                Circle()
+                    .fill(RadialGradient(colors: [c.opacity(0.85), c.opacity(0)],
+                                         center: .center, startRadius: 0, endRadius: reach * 0.5))
+                    .frame(width: reach, height: reach)
+                    .scaleEffect(go ? 1 : 0.02)
+                    .offset(x: go ? CGFloat(cos(angle)) * travel : 0, y: go ? CGFloat(sin(angle)) * travel : 0)
+                    .animation(.easeOut(duration: 1.25).delay(Double(i) * 0.04), value: go)
+            }
+            Circle()
+                .fill(RadialGradient(colors: [c.opacity(0.9), c.opacity(0.25)],
+                                     center: .center, startRadius: 0, endRadius: reach * 0.6))
+                .frame(width: reach * 1.4, height: reach * 1.4)
+                .scaleEffect(go ? 1 : 0.01)
+                .animation(.easeIn(duration: 1.2), value: go)
+        }
     }
 }
 
