@@ -398,7 +398,7 @@ final class GameModel: ObservableObject {
             let color = await colorTask.value
             guard !Task.isCancelled, song?.id == s.id, let color else { return }
             withAnimation(.easeInOut(duration: 2.5)) {
-                spread?.to = color
+                spread?.to = CoverColor.shade(color)
                 themeColor = color
                 textColor = CoverColor.opposite(color)
             }

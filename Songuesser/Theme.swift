@@ -190,6 +190,15 @@ struct PrimaryButton: View {
 // MARK: - Album cover colour
 
 enum CoverColor {
+    /// A darkened (or, for very dark covers, brightened) version of the cover colour used as the screen tint,
+    /// so text and controls on top stay readable.
+    static func shade(_ c: Color) -> Color {
+        var h: CGFloat = 0, sat: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(c).getHue(&h, saturation: &sat, brightness: &b, alpha: &a)
+        let target = b > 0.3 ? 0.3 : 0.22
+        return Color(hue: Double(h), saturation: Double(min(1, sat * 0.95 + 0.05)), brightness: target)
+    }
+
     /// Opposite hue of the cover colour, kept bright and a little softened so text stays readable on the dark background.
     static func opposite(_ c: Color) -> Color {
         var h: CGFloat = 0, sat: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0

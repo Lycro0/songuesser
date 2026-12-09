@@ -101,7 +101,7 @@ struct HomeView: View {
                 .clipShape(RoundedRectangle(cornerRadius: arcade ? 3 : 12, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text("songuesser").appFont(28, .heavy).foregroundColor(game.textColor)
-                Text("Name that song from a split second").appFont(13).foregroundColor(.gray)
+                Text("Name that song from a split second").appFont(13).foregroundColor(game.textColor.opacity(0.6))
             }
             Spacer()
             if game.stats.streak > 0 {
@@ -119,10 +119,10 @@ struct HomeView: View {
                     .font(.system(size: 26)).foregroundColor(accent)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Daily challenge").appFont(17, .bold).foregroundColor(game.textColor)
-                    Text(dailySubtitle).appFont(13).foregroundColor(.gray)
+                    Text(dailySubtitle).appFont(13).foregroundColor(game.textColor.opacity(0.6))
                 }
                 Spacer()
-                Image(systemName: "chevron.right").foregroundColor(.gray)
+                Image(systemName: "chevron.right").foregroundColor(game.textColor.opacity(0.6))
             }
             .card()
         }
@@ -138,9 +138,9 @@ struct HomeView: View {
 
     private func section<C: View>(_ title: String, footer: String? = nil, @ViewBuilder content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title.uppercased()).tracking(1).appFont(12, .bold).foregroundColor(.gray)
+            Text(title.uppercased()).tracking(1).appFont(12, .bold).foregroundColor(game.textColor.opacity(0.6))
             content()
-            if let footer { Text(footer).appFont(12).foregroundColor(.gray) }
+            if let footer { Text(footer).appFont(12).foregroundColor(game.textColor.opacity(0.6)) }
         }
     }
 
@@ -197,11 +197,11 @@ struct StatsView: View {
                         stat("Best streak", "\(game.stats.bestStreak)")
                     }
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("WINS BY TRY").tracking(1).appFont(12, .bold).foregroundColor(.gray)
+                        Text("WINS BY TRY").tracking(1).appFont(12, .bold).foregroundColor(game.textColor.opacity(0.6))
                         let maxV = max(1, game.stats.dist.max() ?? 1)
                         ForEach(game.stats.dist.indices, id: \.self) { i in
                             HStack(spacing: 8) {
-                                Text(clipLabel(i)).appFont(12, .semibold).foregroundColor(.gray).frame(width: 36, alignment: .trailing)
+                                Text(clipLabel(i)).appFont(12, .semibold).foregroundColor(game.textColor.opacity(0.6)).frame(width: 36, alignment: .trailing)
                                 GeometryReader { geo in
                                     Capsule().fill(accent)
                                         .frame(width: max(24, geo.size.width * CGFloat(game.stats.dist[i]) / CGFloat(maxV)))
@@ -230,10 +230,10 @@ struct StatsView: View {
     private func rankCard(_ title: String, _ icon: String, _ color: Color, _ rows: [(name: String, count: Int)]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Label(title, systemImage: icon).appFont(14, .bold).foregroundColor(color)
-            if rows.isEmpty { Text("Nothing yet").appFont(13).foregroundColor(.gray) }
+            if rows.isEmpty { Text("Nothing yet").appFont(13).foregroundColor(game.textColor.opacity(0.6)) }
             ForEach(Array(rows.enumerated()), id: \.offset) { item in
                 HStack(spacing: 8) {
-                    Text("\(item.offset + 1)").appFont(13, .bold).foregroundColor(.gray).frame(width: 18)
+                    Text("\(item.offset + 1)").appFont(13, .bold).foregroundColor(game.textColor.opacity(0.6)).frame(width: 18)
                     Text(item.element.name).appFont(14, .semibold).foregroundColor(game.textColor).lineLimit(1)
                     Spacer()
                     Text("×\(item.element.count)").appFont(14, .bold).foregroundColor(color)
@@ -252,7 +252,7 @@ struct StatsView: View {
     private func stat(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(value).appFont(30, .heavy).foregroundColor(accent)
-            Text(title).appFont(13).foregroundColor(.gray)
+            Text(title).appFont(13).foregroundColor(game.textColor.opacity(0.6))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
@@ -306,10 +306,10 @@ struct SettingsView: View {
                         }
                         .disabled(spotify.busy)
                     }
-                    if let st = spotify.status { Text(st).font(.footnote).foregroundColor(.secondary) }
+                    if let st = spotify.status { Text(st).font(.footnote).foregroundColor(game.textColor.opacity(0.6)) }
                     DisclosureGroup("Setup help") {
                         Text("1. Go to developer.spotify.com/dashboard and create an app (choose Web API).\n2. Add this Redirect URI exactly: \(SpotifyService.redirectURI)\n3. Add your Spotify account under User Management.\n4. Copy the app's Client ID into the box above, then log in.\n\nOnce logged in, a \"Your Spotify\" genre appears using your top artists, and finished rounds get an Add to Song Guessr playlist button.")
-                            .font(.footnote).foregroundColor(.secondary)
+                            .font(.footnote).foregroundColor(game.textColor.opacity(0.6))
                     }
                 }
                 Section("Data") {
@@ -318,7 +318,7 @@ struct SettingsView: View {
                 }
                 Section("About") {
                     Text("Songs, previews, covers and release years come from the Apple iTunes Search API. Artist photos come from the Deezer API. Neither needs an account.")
-                        .font(.footnote).foregroundColor(.secondary)
+                        .font(.footnote).foregroundColor(game.textColor.opacity(0.6))
                     Link("Source on GitHub", destination: URL(string: "https://github.com/Lycro0/songuesser")!)
                 }
             }
@@ -348,14 +348,14 @@ struct ArtistPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundColor(.gray)
+                Image(systemName: "magnifyingglass").foregroundColor(game.textColor.opacity(0.6))
                 TextField("Search artists to add…", text: $query)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .submitLabel(.done)
                     .onSubmit { if let r = results.first { add(r) } }
                 if !query.isEmpty {
-                    Button { query = ""; results = [] } label: { Image(systemName: "xmark.circle.fill").foregroundColor(.gray) }
+                    Button { query = ""; results = [] } label: { Image(systemName: "xmark.circle.fill").foregroundColor(game.textColor.opacity(0.6)) }
                 }
             }
             .padding(12)
@@ -369,7 +369,7 @@ struct ArtistPicker: View {
                             HStack {
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(r.primary).appFont(15, .semibold).foregroundColor(game.textColor)
-                                    Text(r.secondary).appFont(12).foregroundColor(.gray)
+                                    Text(r.secondary).appFont(12).foregroundColor(game.textColor.opacity(0.6))
                                 }
                                 Spacer()
                                 Image(systemName: "plus.circle.fill").foregroundColor(accent)
@@ -430,7 +430,7 @@ struct YearRangePicker: View {
     var body: some View {
         HStack(spacing: 10) {
             yearMenu("From", $game.yearFrom)
-            Image(systemName: "arrow.right").foregroundColor(.gray)
+            Image(systemName: "arrow.right").foregroundColor(game.textColor.opacity(0.6))
             yearMenu("To", $game.yearTo)
         }
         .card(10)
@@ -438,7 +438,7 @@ struct YearRangePicker: View {
 
     private func yearMenu(_ title: String, _ selection: Binding<Int>) -> some View {
         HStack(spacing: 4) {
-            Text(title).appFont(13).foregroundColor(.gray)
+            Text(title).appFont(13).foregroundColor(game.textColor.opacity(0.6))
             Picker(title, selection: selection) {
                 ForEach(Array((1950...2026).reversed()), id: \.self) { Text(String($0)).tag($0) }
             }

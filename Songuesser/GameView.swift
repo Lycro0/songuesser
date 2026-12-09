@@ -62,7 +62,7 @@ struct GameView: View {
             VStack(spacing: 1) {
                 Text(game.isDaily ? "Daily challenge" : game.genre.name).appFont(16, .bold).foregroundColor(game.textColor)
                 Text(game.isDaily ? "All genres" : (game.rounds > 0 ? "Round \(min(game.roundNumber, game.rounds))/\(game.rounds) · " : "") + "\(game.eraLabel) · \(game.difficulty.rawValue)")
-                    .appFont(11).foregroundColor(.gray)
+                    .appFont(11).foregroundColor(game.textColor.opacity(0.6))
             }
             Spacer()
             Group {
@@ -89,7 +89,7 @@ struct GameView: View {
                 Text(s < 1 ? String(format: "%.1fs", s) : "\(Int(s))s")
                     .appFont(12, .bold)
                     .frame(maxWidth: .infinity, minHeight: 34)
-                    .foregroundColor(current || unlocked ? game.textColor : .gray)
+                    .foregroundColor(current || unlocked ? game.textColor : game.textColor.opacity(0.6))
                     .glass(RoundedRectangle(cornerRadius: arcade ? 3 : 12, style: .continuous),
                            tint: current ? accent : (unlocked ? accent.opacity(0.35) : nil))
                     .shadow(color: arcade && current ? accent.opacity(0.8) : .clear, radius: 8)
@@ -105,7 +105,7 @@ struct GameView: View {
         case .idle, .loading:
             VStack(spacing: 12) {
                 ProgressView().tint(accent).scaleEffect(1.3)
-                Text("Finding a song…").appFont(14).foregroundColor(.gray)
+                Text("Finding a song…").appFont(14).foregroundColor(game.textColor.opacity(0.6))
             }.padding(.vertical, 60)
         case .error(let msg):
             VStack(spacing: 14) {
@@ -118,7 +118,7 @@ struct GameView: View {
                 PlayButton(clip: game.clip) { game.playClip() }
                 Text(game.mode == .song ? "Which song is this?" : "Which artist is this?")
                     .appFont(16, .semibold).foregroundColor(game.textColor)
-                Text("Listen for synths, drums or voices").appFont(12).foregroundColor(.gray)
+                Text("Listen for synths, drums or voices").appFont(12).foregroundColor(game.textColor.opacity(0.6))
             }.padding(.top, 8)
         case .won, .lost:
             ResultCard()
@@ -167,14 +167,14 @@ struct GameView: View {
                         } label: {
                             HStack(spacing: 10) {
                                 AsyncImage(url: s.art) { $0.resizable().scaledToFill() } placeholder: {
-                                    Image(systemName: game.mode == .song ? "music.note" : "person.fill").foregroundColor(.gray)
+                                    Image(systemName: game.mode == .song ? "music.note" : "person.fill").foregroundColor(game.textColor.opacity(0.6))
                                 }
                                 .frame(width: 38, height: 38)
                                 .background(Color.white.opacity(0.08))
                                 .clipShape(RoundedRectangle(cornerRadius: 6))
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(s.primary).appFont(15, .semibold).foregroundColor(game.textColor).lineLimit(1)
-                                    Text(s.secondary).appFont(12).foregroundColor(.gray).lineLimit(1)
+                                    Text(s.secondary).appFont(12).foregroundColor(game.textColor.opacity(0.6)).lineLimit(1)
                                 }
                                 Spacer()
                             }
@@ -193,7 +193,7 @@ struct GameView: View {
 
             HStack(spacing: 8) {
                 HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass").foregroundColor(.gray)
+                    Image(systemName: "magnifyingglass").foregroundColor(game.textColor.opacity(0.6))
                     TextField(game.mode == .song ? "Search for the song title…" : "Search for the artist…", text: $query)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -201,7 +201,7 @@ struct GameView: View {
                         .onSubmit(send)
                     if !query.isEmpty {
                         Button { query = ""; game.suggestions = [] } label: {
-                            Image(systemName: "xmark.circle.fill").foregroundColor(.gray)
+                            Image(systemName: "xmark.circle.fill").foregroundColor(game.textColor.opacity(0.6))
                         }
                     }
                 }
@@ -303,7 +303,7 @@ struct ResultCard: View {
                     .shadow(color: .black.opacity(0.5), radius: 16, y: 8)
 
                     AsyncImage(url: game.artistImage) { $0.resizable().scaledToFill() } placeholder: {
-                        Image(systemName: "person.fill").foregroundColor(.gray)
+                        Image(systemName: "person.fill").foregroundColor(game.textColor.opacity(0.6))
                     }
                     .frame(width: 58, height: 58)
                     .background(Color.black)
@@ -314,9 +314,9 @@ struct ResultCard: View {
                 .padding(.top, 6)
 
                 Text(game.phase == .won ? "Nailed it in \(game.guesses.count + 1) \(game.guesses.isEmpty ? "try" : "tries")! 🎉" : "It was…")
-                    .appFont(16, .bold).foregroundColor(game.phase == .won ? accent : .red)
+                    .appFont(16, .bold).foregroundColor(game.phase == .won ? accent : game.textColor.opacity(0.8))
                 Text(s.title).appFont(24, .heavy).foregroundColor(game.textColor).multilineTextAlignment(.center)
-                Text(s.artist).appFont(16, .semibold).foregroundColor(.gray)
+                Text(s.artist).appFont(16, .semibold).foregroundColor(game.textColor.opacity(0.6))
                 if game.rounds > 0 && !game.isDaily {
                     Text(game.lastPoints > 0 ? "+\(game.lastPoints) pts" : "No points")
                         .appFont(15, .bold).foregroundColor(accent)
@@ -416,7 +416,7 @@ struct SummaryCard: View {
             Text("Game over").appFont(26, .heavy).foregroundColor(game.textColor)
             Text("\(game.score)").appFont(56, .heavy).foregroundColor(accent)
             Text("points · \(game.roundLog.filter { $0.won }.count)/\(game.roundLog.count) correct")
-                .appFont(14).foregroundColor(.gray)
+                .appFont(14).foregroundColor(game.textColor.opacity(0.6))
             VStack(spacing: 6) {
                 ForEach(game.roundLog) { r in
                     HStack(spacing: 10) {
@@ -424,7 +424,7 @@ struct SummaryCard: View {
                             .foregroundColor(r.won ? accent : .red)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(r.title).appFont(14, .semibold).foregroundColor(game.textColor).lineLimit(1)
-                            Text(r.artist).appFont(12).foregroundColor(.gray).lineLimit(1)
+                            Text(r.artist).appFont(12).foregroundColor(game.textColor.opacity(0.6)).lineLimit(1)
                         }
                         Spacer()
                         Text("+\(r.points)").appFont(14, .bold).foregroundColor(game.textColor)
