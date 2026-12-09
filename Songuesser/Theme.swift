@@ -199,12 +199,17 @@ enum CoverColor {
         return Color(hue: Double(h), saturation: Double(min(1, sat * 0.95 + 0.05)), brightness: target)
     }
 
-    /// Opposite hue of the cover colour, kept bright and a little softened so text stays readable on the dark background.
-    static func opposite(_ c: Color) -> Color {
+    /// Same hue as the cover colour, darkened on bright covers and brightened on dark ones so text always has good contrast.
+    static func text(on c: Color) -> Color {
         var h: CGFloat = 0, sat: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         UIColor(c).getHue(&h, saturation: &sat, brightness: &b, alpha: &a)
-        return Color(hue: Double((h + 0.5).truncatingRemainder(dividingBy: 1)),
-                     saturation: Double(min(sat, 0.5)), brightness: 1.0)
+        var r: CGFloat = 0, g: CGFloat = 0, bl: CGFloat = 0
+        UIColor(c).getRed(&r, green: &g, blue: &bl, alpha: &a)
+        let lum = 0.2126 * r + 0.7152 * g + 0.0722 * bl
+        if lum > 0.38 {
+            return Color(hue: Double(h), saturation: Double(min(1, sat * 0.9 + 0.1)), brightness: 0.12)
+        }
+        return Color(hue: Double(h), saturation: Double(min(sat, 0.25)), brightness: 1.0)
     }
 
     /// Picks the most prominent vivid colour of an image and lifts it so it works as an accent on a dark background.

@@ -67,7 +67,7 @@ struct GameView: View {
             Spacer()
             Group {
                 if game.rounds > 0 && !game.isDaily {
-                    Label("\(game.score)", systemImage: "star.fill").foregroundColor(accent)
+                    Label("\(game.score)", systemImage: "star.fill").foregroundColor(game.textColor)
                 } else {
                     Label("\(game.stats.streak)", systemImage: "flame.fill").foregroundColor(.orange)
                 }
@@ -319,7 +319,7 @@ struct ResultCard: View {
                 Text(s.artist).appFont(16, .semibold).foregroundColor(game.textColor.opacity(0.6))
                 if game.rounds > 0 && !game.isDaily {
                     Text(game.lastPoints > 0 ? "+\(game.lastPoints) pts" : "No points")
-                        .appFont(15, .bold).foregroundColor(accent)
+                        .appFont(15, .bold).foregroundColor(game.textColor)
                 }
 
                 HStack(spacing: 8) {
@@ -414,7 +414,7 @@ struct SummaryCard: View {
     var body: some View {
         VStack(spacing: 14) {
             Text("Game over").appFont(26, .heavy).foregroundColor(game.textColor)
-            Text("\(game.score)").appFont(56, .heavy).foregroundColor(accent)
+            Text("\(game.score)").appFont(56, .heavy).foregroundColor(game.textColor)
             Text("points · \(game.roundLog.filter { $0.won }.count)/\(game.roundLog.count) correct")
                 .appFont(14).foregroundColor(game.textColor.opacity(0.6))
             VStack(spacing: 6) {

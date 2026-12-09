@@ -400,7 +400,7 @@ final class GameModel: ObservableObject {
             withAnimation(.easeInOut(duration: 2.5)) {
                 spread?.to = CoverColor.shade(color)
                 themeColor = color
-                textColor = CoverColor.opposite(color)
+                textColor = CoverColor.text(on: color)
             }
         }
     }
