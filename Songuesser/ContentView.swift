@@ -3,26 +3,32 @@ import SwiftUI
 struct ContentView: View {
     @EnvironmentObject var game: GameModel
     @AppStorage("style") private var style = "Simple"
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TabView {
-            HomeView()
-                .tabItem { Label("Play", systemImage: "play.circle.fill") }
-            StatsView()
-                .tabItem { Label("Stats", systemImage: "chart.bar.fill") }
-            SettingsView()
-                .tabItem { Label("Settings", systemImage: "gearshape.fill") }
-        }
-        .tint(Theme.accent)
-        .environment(\.arcade, style == "Arcade")
-        .fullScreenCover(isPresented: $game.inGame) {
-            GameView()
-                .environmentObject(game)
-                .environmentObject(SpotifyService.shared)
-                .environment(\.arcade, style == "Arcade")
-                .environment(\.appAccent, game.themeColor ?? Theme.accent)
-                .animation(.easeInOut(duration: 0.6), value: game.themeColor)
-                .preferredColorScheme(.dark)
+        TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
+            // Cover colour wins on the result screen, otherwise the accent slowly cycles through the rainbow.
+            let accent = game.themeColor ?? (reduceMotion ? Color(hue: 0.38, saturation: 0.72, brightness: 0.95) : Theme.shifting(at: ctx.date))
+            TabView {
+                HomeView()
+                    .tabItem { Label("Play", systemImage: "play.circle.fill") }
+                StatsView()
+                    .tabItem { Label("Stats", systemImage: "chart.bar.fill") }
+                SettingsView()
+                    .tabItem { Label("Settings", systemImage: "gearshape.fill") }
+            }
+            .tint(accent)
+            .environment(\.arcade, style == "Arcade")
+            .environment(\.appAccent, accent)
+            .animation(.linear(duration: 0.5), value: ctx.date)
+            .fullScreenCover(isPresented: $game.inGame) {
+                GameView()
+                    .environmentObject(game)
+                    .environmentObject(SpotifyService.shared)
+                    .environment(\.arcade, style == "Arcade")
+                    .environment(\.appAccent, accent)
+                    .preferredColorScheme(.dark)
+            }
         }
     }
 }
@@ -30,6 +36,7 @@ struct ContentView: View {
 // MARK: - Home
 
 struct HomeView: View {
+    @Environment(\.appAccent) private var accent
     @EnvironmentObject var game: GameModel
     @EnvironmentObject var spotify: SpotifyService
     @Environment(\.arcade) private var arcade
@@ -90,7 +97,7 @@ struct HomeView: View {
                 .font(.system(size: 22, weight: .bold))
                 .foregroundColor(.black)
                 .frame(width: 44, height: 44)
-                .background(Theme.accent)
+                .background(accent)
                 .clipShape(RoundedRectangle(cornerRadius: arcade ? 3 : 12, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text("songuesser").appFont(28, .heavy).foregroundColor(.white)
@@ -109,7 +116,7 @@ struct HomeView: View {
         Button { Haptics.tap(); game.start(daily: true) } label: {
             HStack(spacing: 14) {
                 Image(systemName: game.dailyDone ? "checkmark.seal.fill" : "calendar")
-                    .font(.system(size: 26)).foregroundColor(Theme.accent)
+                    .font(.system(size: 26)).foregroundColor(accent)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Daily challenge").appFont(17, .bold).foregroundColor(.white)
                     Text(dailySubtitle).appFont(13).foregroundColor(.gray)
@@ -174,6 +181,7 @@ struct HomeView: View {
 // MARK: - Stats
 
 struct StatsView: View {
+    @Environment(\.appAccent) private var accent
     @EnvironmentObject var game: GameModel
 
     var body: some View {
@@ -195,7 +203,7 @@ struct StatsView: View {
                             HStack(spacing: 8) {
                                 Text(clipLabel(i)).appFont(12, .semibold).foregroundColor(.gray).frame(width: 36, alignment: .trailing)
                                 GeometryReader { geo in
-                                    Capsule().fill(Theme.accent)
+                                    Capsule().fill(accent)
                                         .frame(width: max(24, geo.size.width * CGFloat(game.stats.dist[i]) / CGFloat(maxV)))
                                         .overlay(Text("\(game.stats.dist[i])").appFont(12, .bold).foregroundColor(.black))
                                 }
@@ -213,9 +221,9 @@ struct StatsView: View {
 
     @ViewBuilder private var rankings: some View {
         let s = game.stats
-        rankCard("Artists you know best", "checkmark.seal.fill", Theme.accent, Stats.top(s.artistWins))
+        rankCard("Artists you know best", "checkmark.seal.fill", accent, Stats.top(s.artistWins))
         rankCard("Artists that beat you", "xmark.seal.fill", .red, Stats.top(s.artistLosses))
-        rankCard("Songs you nail", "music.note", Theme.accent, Stats.top(s.songWins))
+        rankCard("Songs you nail", "music.note", accent, Stats.top(s.songWins))
         rankCard("Songs that stump you", "music.note", .red, Stats.top(s.songLosses))
     }
 
@@ -243,7 +251,7 @@ struct StatsView: View {
 
     private func stat(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(value).appFont(30, .heavy).foregroundColor(Theme.accent)
+            Text(value).appFont(30, .heavy).foregroundColor(accent)
             Text(title).appFont(13).foregroundColor(.gray)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -322,6 +330,7 @@ struct SettingsView: View {
 // MARK: - Artist picker
 
 struct ArtistPicker: View {
+    @Environment(\.appAccent) private var accent
     @EnvironmentObject var game: GameModel
     @Environment(\.arcade) private var arcade
     @State private var query = ""
@@ -355,7 +364,7 @@ struct ArtistPicker: View {
                                     Text(r.secondary).appFont(12).foregroundColor(.gray)
                                 }
                                 Spacer()
-                                Image(systemName: "plus.circle.fill").foregroundColor(Theme.accent)
+                                Image(systemName: "plus.circle.fill").foregroundColor(accent)
                             }
                             .padding(.horizontal, 12).padding(.vertical, 8)
                             .contentShape(Rectangle())
@@ -376,7 +385,7 @@ struct ArtistPicker: View {
                                 Button { game.removeCustomArtist(a) } label: { Image(systemName: "xmark.circle.fill") }
                             }
                             .padding(.horizontal, 12).padding(.vertical, 8)
-                            .background(Theme.accent).foregroundColor(.black)
+                            .background(accent).foregroundColor(.black)
                             .clipShape(RoundedRectangle(cornerRadius: arcade ? 3 : 20, style: .continuous))
                         }
                     }
@@ -407,6 +416,7 @@ struct ArtistPicker: View {
 // MARK: - Year range
 
 struct YearRangePicker: View {
+    @Environment(\.appAccent) private var accent
     @EnvironmentObject var game: GameModel
 
     var body: some View {
@@ -425,7 +435,7 @@ struct YearRangePicker: View {
                 ForEach(Array((1950...2026).reversed()), id: \.self) { Text(String($0)).tag($0) }
             }
             .pickerStyle(.menu)
-            .tint(Theme.accent)
+            .tint(accent)
         }
         .frame(maxWidth: .infinity)
     }

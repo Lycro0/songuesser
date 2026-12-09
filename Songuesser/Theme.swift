@@ -5,6 +5,13 @@ enum Theme {
     static let bg = Color(red: 3/255, green: 7/255, blue: 4/255)
     static let accent = Color(red: 0.25, green: 0.9, blue: 0.5)
     static let card = Color.white.opacity(0.06)
+
+    /// A bright accent that slowly drifts through every hue (one full loop per minute), starting near green.
+    static func shifting(at date: Date) -> Color {
+        let t = date.timeIntervalSinceReferenceDate / 60
+        let hue = (0.38 + t).truncatingRemainder(dividingBy: 1)
+        return Color(hue: hue, saturation: 0.72, brightness: 0.95)
+    }
 }
 
 enum Haptics {
