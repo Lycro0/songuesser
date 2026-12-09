@@ -151,7 +151,6 @@ final class GameModel: ObservableObject {
     func close() {
         clip.stop()
         spreadTask?.cancel(); spread = nil
-        themeColor = nil; textColor = .white
         inGame = false
         phase = .idle
     }
@@ -161,7 +160,6 @@ final class GameModel: ObservableObject {
         spreadTask?.cancel(); spread = nil
         phase = .loading; stage = 0; guesses = []; suggestions = []; song = nil
         hintLevel = 0; artistImage = nil; notice = carryNotice; carryNotice = nil; toast = nil
-        withAnimation(.easeInOut(duration: 0.4)) { themeColor = nil; textColor = .white }
         steps = profile.steps
 
         let g = isDaily ? GenreDef.everything : genre

@@ -102,7 +102,7 @@ struct HomeView: View {
                 .background(accent)
                 .clipShape(RoundedRectangle(cornerRadius: arcade ? 3 : 12, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
-                Text("songuesser").appFont(28, .heavy).foregroundColor(.white)
+                Text("songuesser").appFont(28, .heavy).foregroundColor(game.textColor)
                 Text("Name that song from a split second").appFont(13).foregroundColor(.gray)
             }
             Spacer()
@@ -120,7 +120,7 @@ struct HomeView: View {
                 Image(systemName: game.dailyDone ? "checkmark.seal.fill" : "calendar")
                     .font(.system(size: 26)).foregroundColor(accent)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Daily challenge").appFont(17, .bold).foregroundColor(.white)
+                    Text("Daily challenge").appFont(17, .bold).foregroundColor(game.textColor)
                     Text(dailySubtitle).appFont(13).foregroundColor(.gray)
                 }
                 Spacer()
@@ -166,7 +166,7 @@ struct HomeView: View {
                     .frame(width: 34, height: 34)
                     .background(g.color.opacity(0.2))
                     .clipShape(Circle())
-                Text(g.name).appFont(14, .semibold).foregroundColor(.white)
+                Text(g.name).appFont(14, .semibold).foregroundColor(game.textColor)
                     .lineLimit(1).minimumScaleFactor(0.75)
                 Spacer(minLength: 0)
             }
@@ -191,7 +191,7 @@ struct StatsView: View {
             AppBackground()
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    Text("Stats").appFont(30, .heavy).foregroundColor(.white).padding(.top, 8)
+                    Text("Stats").appFont(30, .heavy).foregroundColor(game.textColor).padding(.top, 8)
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                         stat("Played", "\(game.stats.played)")
                         stat("Win rate", "\(game.stats.winRate)%")
@@ -236,7 +236,7 @@ struct StatsView: View {
             ForEach(Array(rows.enumerated()), id: \.offset) { item in
                 HStack(spacing: 8) {
                     Text("\(item.offset + 1)").appFont(13, .bold).foregroundColor(.gray).frame(width: 18)
-                    Text(item.element.name).appFont(14, .semibold).foregroundColor(.white).lineLimit(1)
+                    Text(item.element.name).appFont(14, .semibold).foregroundColor(game.textColor).lineLimit(1)
                     Spacer()
                     Text("×\(item.element.count)").appFont(14, .bold).foregroundColor(color)
                 }
@@ -370,7 +370,7 @@ struct ArtistPicker: View {
                         Button { add(r) } label: {
                             HStack {
                                 VStack(alignment: .leading, spacing: 1) {
-                                    Text(r.primary).appFont(15, .semibold).foregroundColor(.white)
+                                    Text(r.primary).appFont(15, .semibold).foregroundColor(game.textColor)
                                     Text(r.secondary).appFont(12).foregroundColor(.gray)
                                 }
                                 Spacer()
