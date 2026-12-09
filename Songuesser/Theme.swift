@@ -48,7 +48,7 @@ extension View {
     func glass<S: Shape>(_ shape: S, tint: Color? = nil, interactive: Bool = false) -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
-            self.glassEffect(makeGlass(tint: tint, interactive: interactive), in: shape)
+            self.contentShape(shape).glassEffect(makeGlass(tint: tint, interactive: interactive), in: shape)
         } else {
             self.fallbackGlass(shape, tint: tint)
         }
@@ -59,6 +59,7 @@ extension View {
 
     fileprivate func fallbackGlass<S: Shape>(_ shape: S, tint: Color?) -> some View {
         self
+            .contentShape(shape)
             .background(.ultraThinMaterial, in: shape)
             .background(tint.map { $0.opacity(0.7) } ?? Color.clear, in: shape)
             .overlay(shape.stroke(Color.white.opacity(0.12)))

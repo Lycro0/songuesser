@@ -226,7 +226,7 @@ struct GameView: View {
     private func send() {
         let q = query
         query = ""
-        game.submitTyped(q)
+        Task { await game.submitTyped(q) }
     }
 }
 

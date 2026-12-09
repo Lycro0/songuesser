@@ -52,6 +52,7 @@ final class GameModel: ObservableObject {
     @Published var dailyResult: String?
 
     private var searchTask: Task<Void, Never>?
+    private var lastQuery = ""
     private var toastTask: Task<Void, Never>?
 
     var finished: Bool { phase == .won || phase == .lost }
@@ -115,6 +116,7 @@ final class GameModel: ObservableObject {
     }
 
     func nextRound() {
+        guard phase != .loading else { return }
         if rounds > 0 && roundNumber >= rounds {
             clip.stop()
             showSummary = true
@@ -215,14 +217,22 @@ final class GameModel: ObservableObject {
         }
     }
 
-    /// Return key: take the exact match, otherwise the top suggestion, otherwise compare the raw text.
-    func submitTyped(_ text: String) {
+    /// Return key. Accepts "title", "title artist" or "artist title" typed in full, otherwise looks up
+    /// what was typed and takes a correct result if there is one, else the top result.
+    func submitTyped(_ text: String) async {
         let t = text.trimmingCharacters(in: .whitespaces)
         guard !t.isEmpty, phase == .playing, let answer = song else { return }
+        searchTask?.cancel()
         let raw = Suggestion(id: "typed", primary: t, secondary: "", art: nil, song: nil, artistName: t)
         if isCorrect(raw, answer: answer) { submit(raw); return }
-        if let exact = suggestions.first(where: { normalize($0.primary) == normalize(t) }) { submit(exact); return }
-        if let top = suggestions.first { submit(top); return }
+        var list = suggestions
+        if list.isEmpty || lastQuery != t {
+            let fresh: [Suggestion]? = mode == .song ? try? await ITunes.songSuggestions(t) : try? await ITunes.artistSuggestions(t)
+            if let fresh { list = fresh }
+        }
+        guard phase == .playing else { return }
+        if let hit = list.first(where: { isCorrect($0, answer: answer) }) { submit(hit); return }
+        if let top = list.first { submit(top); return }
         submit(raw)
     }
 
@@ -234,7 +244,8 @@ final class GameModel: ObservableObject {
                 let a = normalize(g.artist), b = normalize(answer.artist)
                 return normalize(g.title) == normalize(answer.title) && (a.contains(b) || b.contains(a))
             }
-            return normalize(s.primary) == normalize(answer.title)
+            let n = normalize(s.primary), title = normalize(answer.title), artist = normalize(answer.artist)
+            return n == title || (n.contains(title) && n.contains(artist))
         case .artist:
             let a = normalize(s.artistName), b = normalize(answer.artist)
             guard !a.isEmpty else { return false }
@@ -305,6 +316,7 @@ final class GameModel: ObservableObject {
         let q = query.trimmingCharacters(in: .whitespaces)
         guard q.count >= 2 else { suggestions = []; return }
         let m = mode
+        lastQuery = q
         searchTask = Task {
             try? await Task.sleep(nanoseconds: 200_000_000)
             if Task.isCancelled { return }
