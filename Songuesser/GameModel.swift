@@ -23,11 +23,13 @@ final class GameModel: ObservableObject {
     @Published var customArtists: [String] { didSet { d.set(customArtists, forKey: "customArtists") } }
 
     // MARK: Settings (persisted)
-    @Published var volume: Double { didSet { d.set(volume, forKey: "volume"); clip.volume = Float(volume) } }
+    @Published var volume: Double { didSet { d.set(volume, forKey: "volume"); clip.volume = Float(volume); ambient.level = Float(volume) * 0.45 } }
     @Published var hapticsOn: Bool { didSet { d.set(hapticsOn, forKey: "haptics") } }
     /// How many search suggestions are listed: 5, 10, 15 or 20.
     @Published var suggestionCount: Int { didSet { d.set(suggestionCount, forKey: "suggestionCount") } }
     @Published var hintsOn: Bool { didSet { d.set(hintsOn, forKey: "hintsOn") } }
+    @Published var ambientOn: Bool { didSet { d.set(ambientOn, forKey: "ambientOn"); ambient.enabled = ambientOn; if ambientOn && !inGame { ambient.start() } else if !ambientOn { ambient.stop() } } }
+    let ambient = AmbientPlayer()
     @Published var players: Int { didSet { d.set(players, forKey: "players") } }
     @Published var coverClue: Bool { didSet { d.set(coverClue, forKey: "coverClue") } }
     @Published var reduceEffects: Bool { didSet { d.set(reduceEffects, forKey: "reduceEffects") } }
@@ -136,6 +138,7 @@ final class GameModel: ObservableObject {
         hapticsOn = d.object(forKey: "haptics") as? Bool ?? true
         hintsOn = d.object(forKey: "hintsOn") as? Bool ?? true
         players = d.object(forKey: "players") as? Int ?? 1
+        ambientOn = d.object(forKey: "ambientOn") as? Bool ?? true
         coverClue = d.object(forKey: "coverClue") as? Bool ?? false
         reduceEffects = d.object(forKey: "reduceEffects") as? Bool ?? false
         remindersOn = d.object(forKey: "remindersOn") as? Bool ?? false
@@ -146,6 +149,8 @@ final class GameModel: ObservableObject {
         dailyResult = d.string(forKey: "dailyResult")
         playedIDs = d.array(forKey: "playedIDs") as? [Int] ?? []
         clip.volume = Float(volume)
+        ambient.enabled = ambientOn
+        ambient.level = Float(volume) * 0.45
     }
 
     // MARK: Rounds
@@ -175,6 +180,7 @@ final class GameModel: ObservableObject {
     func start(daily: Bool = false, seed: UInt64? = nil) {
         isDaily = daily
         challengeSeed = seed
+        ambient.stop(fade: 0.5)
         gameSeed = seed ?? UInt64.random(in: 1...ShortCode.seedMax)
         playerScores = [0, 0, 0, 0]
         roundNumber = 1; score = 0; lastPoints = 0; roundLog = []; showSummary = false
@@ -188,6 +194,7 @@ final class GameModel: ObservableObject {
         withAnimation(.easeOut(duration: 0.2)) { textColor = CoverColor.light(themeColor) }
         inGame = false
         phase = .idle
+        ambient.start()
     }
 
     func newRound() async {
@@ -282,6 +289,7 @@ final class GameModel: ObservableObject {
         guard let url = pick.previewURL else { throw URLError(.badURL) }
         try await clip.load(url: url)
         song = pick
+        ambient.record(pick)
         phase = .playing
         if !isDaily && challengeSeed == nil {
             playedIDs.append(pick.id)

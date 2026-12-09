@@ -320,6 +320,7 @@ struct SettingsView: View {
                     }
                     .pickerStyle(.segmented)
                     Toggle("Haptics", isOn: $game.hapticsOn)
+                    Toggle("Menu music (replays your last songs)", isOn: $game.ambientOn)
                     Toggle("Reduce effects (no colour spread or drift)", isOn: $game.reduceEffects)
                     Toggle("Hints button", isOn: $game.hintsOn)
                 }
