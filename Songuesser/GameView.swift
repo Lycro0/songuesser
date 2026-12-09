@@ -41,7 +41,7 @@ struct GameView: View {
                 Text(t.text)
                     .appFont(15, .bold)
                     .padding(.horizontal, 18).padding(.vertical, 10)
-                    .foregroundColor(.white)
+                    .foregroundColor(game.textColor)
                     .glass(Capsule(), tint: t.good ? accent : .red)
                     .padding(.top, 56)
                     .transition(.move(edge: .top).combined(with: .opacity))
@@ -57,10 +57,10 @@ struct GameView: View {
                 Image(systemName: "xmark").font(.system(size: 15, weight: .bold))
                     .frame(width: 36, height: 36).glass(Circle(), interactive: true)
             }
-            .foregroundColor(.white)
+            .foregroundColor(game.textColor)
             Spacer()
             VStack(spacing: 1) {
-                Text(game.isDaily ? "Daily challenge" : game.genre.name).appFont(16, .bold).foregroundColor(.white)
+                Text(game.isDaily ? "Daily challenge" : game.genre.name).appFont(16, .bold).foregroundColor(game.textColor)
                 Text(game.isDaily ? "All genres" : (game.rounds > 0 ? "Round \(min(game.roundNumber, game.rounds))/\(game.rounds) · " : "") + "\(game.eraLabel) · \(game.difficulty.rawValue)")
                     .appFont(11).foregroundColor(.gray)
             }
@@ -89,7 +89,7 @@ struct GameView: View {
                 Text(s < 1 ? String(format: "%.1fs", s) : "\(Int(s))s")
                     .appFont(12, .bold)
                     .frame(maxWidth: .infinity, minHeight: 34)
-                    .foregroundColor(current || unlocked ? .white : .gray)
+                    .foregroundColor(current || unlocked ? game.textColor : .gray)
                     .glass(RoundedRectangle(cornerRadius: arcade ? 3 : 12, style: .continuous),
                            tint: current ? accent : (unlocked ? accent.opacity(0.35) : nil))
                     .shadow(color: arcade && current ? accent.opacity(0.8) : .clear, radius: 8)
@@ -110,14 +110,14 @@ struct GameView: View {
         case .error(let msg):
             VStack(spacing: 14) {
                 Image(systemName: "wifi.exclamationmark").font(.system(size: 36)).foregroundColor(.red)
-                Text(msg).appFont(14).foregroundColor(.white).multilineTextAlignment(.center)
+                Text(msg).appFont(14).foregroundColor(game.textColor).multilineTextAlignment(.center)
                 PrimaryButton(title: "Try again", icon: "arrow.clockwise") { Task { await game.newRound() } }
             }.padding(.vertical, 30)
         case .playing:
             VStack(spacing: 10) {
                 PlayButton(clip: game.clip) { game.playClip() }
                 Text(game.mode == .song ? "Which song is this?" : "Which artist is this?")
-                    .appFont(16, .semibold).foregroundColor(.white)
+                    .appFont(16, .semibold).foregroundColor(game.textColor)
                 Text("Listen for synths, drums or voices").appFont(12).foregroundColor(.gray)
             }.padding(.top, 8)
         case .won, .lost:
@@ -132,7 +132,7 @@ struct GameView: View {
                 HStack(spacing: 10) {
                     Image(systemName: g.skipped ? "forward.fill" : "xmark.circle.fill")
                         .foregroundColor(g.skipped ? .gray : .red)
-                    Text(g.text).appFont(14).foregroundColor(.white).lineLimit(1)
+                    Text(g.text).appFont(14).foregroundColor(game.textColor).lineLimit(1)
                     Spacer()
                 }
                 .card(10)
@@ -173,7 +173,7 @@ struct GameView: View {
                                 .background(Color.white.opacity(0.08))
                                 .clipShape(RoundedRectangle(cornerRadius: 6))
                                 VStack(alignment: .leading, spacing: 1) {
-                                    Text(s.primary).appFont(15, .semibold).foregroundColor(.white).lineLimit(1)
+                                    Text(s.primary).appFont(15, .semibold).foregroundColor(game.textColor).lineLimit(1)
                                     Text(s.secondary).appFont(12).foregroundColor(.gray).lineLimit(1)
                                 }
                                 Spacer()
@@ -211,7 +211,7 @@ struct GameView: View {
 
                 Button(action: send) {
                     Image(systemName: "arrow.up").font(.system(size: 18, weight: .bold))
-                        .foregroundColor(.white).frame(width: 46, height: 46)
+                        .foregroundColor(game.textColor).frame(width: 46, height: 46)
                         .glass(Circle(), tint: query.isEmpty ? nil : accent, interactive: true)
                 }
                 .disabled(query.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -222,14 +222,14 @@ struct GameView: View {
                 Button { query = ""; game.skip() } label: {
                     Label(next.map { "Skip (+\($0 < 1 ? String(format: "%.1f", $0) : String(Int($0)))s)" } ?? "Give up", systemImage: "forward.fill")
                         .appFont(14, .semibold).frame(maxWidth: .infinity, minHeight: 42)
-                        .foregroundColor(.white)
+                        .foregroundColor(game.textColor)
                         .glass(RoundedRectangle(cornerRadius: arcade ? 3 : 16, style: .continuous), interactive: true)
                 }
                 if game.hintsOn && game.hintLevel < 3 {
                     Button { game.nextHint() } label: {
                         Label("Hint", systemImage: "lightbulb.fill")
                             .appFont(14, .semibold).frame(width: 100, height: 42)
-                            .foregroundColor(.white)
+                            .foregroundColor(game.textColor)
                             .glass(RoundedRectangle(cornerRadius: arcade ? 3 : 16, style: .continuous), tint: .yellow.opacity(0.6), interactive: true)
                     }
                 }
@@ -250,6 +250,7 @@ struct GameView: View {
 // MARK: - Play button
 
 struct PlayButton: View {
+    @EnvironmentObject var game: GameModel
     @Environment(\.appAccent) private var accent
     @ObservedObject var clip: ClipPlayer
     @Environment(\.arcade) private var arcade
@@ -266,7 +267,7 @@ struct PlayButton: View {
                         .rotationEffect(.degrees(-90))
                 }
                 Image(systemName: clip.isPlaying ? "speaker.wave.3.fill" : "play.fill")
-                    .font(.system(size: 40)).foregroundColor(.white)
+                    .font(.system(size: 40)).foregroundColor(game.textColor)
                     .frame(width: 104, height: 104)
                     .glass(arcade ? AnyShape(Rectangle()) : AnyShape(Circle()), tint: accent, interactive: true)
                     .shadow(color: accent.opacity(arcade ? 0.8 : 0.35), radius: clip.isPlaying ? 22 : 10)
@@ -314,7 +315,7 @@ struct ResultCard: View {
 
                 Text(game.phase == .won ? "Nailed it in \(game.guesses.count + 1) \(game.guesses.isEmpty ? "try" : "tries")! 🎉" : "It was…")
                     .appFont(16, .bold).foregroundColor(game.phase == .won ? accent : .red)
-                Text(s.title).appFont(24, .heavy).foregroundColor(.white).multilineTextAlignment(.center)
+                Text(s.title).appFont(24, .heavy).foregroundColor(game.textColor).multilineTextAlignment(.center)
                 Text(s.artist).appFont(16, .semibold).foregroundColor(.gray)
                 if game.rounds > 0 && !game.isDaily {
                     Text(game.lastPoints > 0 ? "+\(game.lastPoints) pts" : "No points")
@@ -334,7 +335,7 @@ struct ResultCard: View {
                         ShareLink(item: game.shareText) {
                             Label("Challenge", systemImage: "person.2.fill")
                                 .appFont(16, .bold).frame(maxWidth: .infinity, minHeight: 50)
-                                .foregroundColor(.white)
+                                .foregroundColor(game.textColor)
 .glass(RoundedRectangle(cornerRadius: arcade ? 3 : 18, style: .continuous), interactive: true)
                         }
                     }
@@ -342,7 +343,7 @@ struct ResultCard: View {
                         Link(destination: url) {
                             Label("Open in Apple Music", systemImage: "arrow.up.right.square")
                                 .appFont(15, .semibold).frame(maxWidth: .infinity, minHeight: 44)
-                                .foregroundColor(.white)
+                                .foregroundColor(game.textColor)
 .glass(RoundedRectangle(cornerRadius: arcade ? 3 : 18, style: .continuous), interactive: true)
                         }
                     }
@@ -371,7 +372,7 @@ struct ResultCard: View {
                 Text(spOK ? "In \(SpotifyService.playlistName)" : "Add to \(SpotifyService.playlistName) on Spotify")
             }
             .appFont(15, .bold).frame(maxWidth: .infinity, minHeight: 46)
-            .foregroundColor(.white)
+            .foregroundColor(game.textColor)
             .glass(RoundedRectangle(cornerRadius: arcade ? 3 : 18, style: .continuous), tint: green, interactive: true)
         }
         .disabled(spBusy)
@@ -398,7 +399,7 @@ struct ResultCard: View {
     private func tag(_ text: String, _ icon: String) -> some View {
         Label(text, systemImage: icon).appFont(12, .semibold).lineLimit(1)
             .padding(.horizontal, 10).padding(.vertical, 6)
-            .foregroundColor(.white)
+            .foregroundColor(game.textColor)
             .glass(Capsule())
     }
 }
@@ -412,7 +413,7 @@ struct SummaryCard: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Text("Game over").appFont(26, .heavy).foregroundColor(.white)
+            Text("Game over").appFont(26, .heavy).foregroundColor(game.textColor)
             Text("\(game.score)").appFont(56, .heavy).foregroundColor(accent)
             Text("points · \(game.roundLog.filter { $0.won }.count)/\(game.roundLog.count) correct")
                 .appFont(14).foregroundColor(.gray)
@@ -422,11 +423,11 @@ struct SummaryCard: View {
                         Image(systemName: r.won ? "checkmark.circle.fill" : "xmark.circle.fill")
                             .foregroundColor(r.won ? accent : .red)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(r.title).appFont(14, .semibold).foregroundColor(.white).lineLimit(1)
+                            Text(r.title).appFont(14, .semibold).foregroundColor(game.textColor).lineLimit(1)
                             Text(r.artist).appFont(12).foregroundColor(.gray).lineLimit(1)
                         }
                         Spacer()
-                        Text("+\(r.points)").appFont(14, .bold).foregroundColor(.white)
+                        Text("+\(r.points)").appFont(14, .bold).foregroundColor(game.textColor)
                     }
                     .card(10)
                 }
@@ -434,7 +435,7 @@ struct SummaryCard: View {
             ShareLink(item: game.summaryText) {
                 Label("Share score", systemImage: "square.and.arrow.up")
                     .appFont(16, .bold).frame(maxWidth: .infinity, minHeight: 50)
-                    .foregroundColor(.white)
+                    .foregroundColor(game.textColor)
 .glass(RoundedRectangle(cornerRadius: arcade ? 3 : 18, style: .continuous), interactive: true)
             }
             PrimaryButton(title: "Play again", icon: "arrow.clockwise") { game.start() }

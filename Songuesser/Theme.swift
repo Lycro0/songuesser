@@ -190,6 +190,14 @@ struct PrimaryButton: View {
 // MARK: - Album cover colour
 
 enum CoverColor {
+    /// Opposite hue of the cover colour, kept bright and a little softened so text stays readable on the dark background.
+    static func opposite(_ c: Color) -> Color {
+        var h: CGFloat = 0, sat: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(c).getHue(&h, saturation: &sat, brightness: &b, alpha: &a)
+        return Color(hue: Double((h + 0.5).truncatingRemainder(dividingBy: 1)),
+                     saturation: Double(min(sat, 0.5)), brightness: 1.0)
+    }
+
     /// Picks the most prominent vivid colour of an image and lifts it so it works as an accent on a dark background.
     static func dominant(_ image: UIImage) -> Color? {
         guard let cg = image.cgImage else { return nil }
