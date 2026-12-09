@@ -175,7 +175,7 @@ final class GameModel: ObservableObject {
     func start(daily: Bool = false, seed: UInt64? = nil) {
         isDaily = daily
         challengeSeed = seed
-        gameSeed = seed ?? UInt64.random(in: 1...(1 << 40))
+        gameSeed = seed ?? UInt64.random(in: 1...ShortCode.seedMax)
         playerScores = [0, 0, 0, 0]
         roundNumber = 1; score = 0; lastPoints = 0; roundLog = []; showSummary = false
         inGame = true
@@ -220,7 +220,7 @@ final class GameModel: ObservableObject {
             let shortKpop = normalize(artist).count <= 5 && GenreDef.specific[0].artists.contains(artist)
             let era = activeEra
             let range = yearRange(for: era)
-            let clean = cleanOnly
+            let clean = cleanOnly || challengeSeed != nil
             let passes: (Song) -> Bool = { s in
                 guard s.previewURL != nil, !played.contains(s.id) else { return false }
                 if clean && isAltVersion(s.title) { return false }
@@ -443,6 +443,13 @@ final class GameModel: ObservableObject {
 
     // MARK: Challenge codes
 
+    /// A short code (and link) when the game can be described by one; nil for custom artists, custom year ranges,
+    /// endless games and the dynamic packs.
+    var shortCode: String? {
+        guard !usingCustomArtists, era != .custom else { return nil }
+        return ShortCode.encode(seed: gameSeed, genre: genreID, era: era, difficulty: difficulty, profile: profile, rounds: rounds == 0 ? 10 : rounds)
+    }
+
     var challengeCode: String {
         ChallengeCode.encode(seed: gameSeed, genre: genreID, era: era.rawValue, difficulty: difficulty.rawValue,
                              profile: profile.rawValue, rounds: rounds == 0 ? 10 : rounds, yearFrom: yearFrom, yearTo: yearTo,
@@ -451,12 +458,21 @@ final class GameModel: ObservableObject {
 
     var challengeText: String {
         let result = phase == .won ? "I got it in \(guesses.count + 1)" : "I missed it"
+        if let c = shortCode {
+            return "Songuesser challenge! \(result) 🎵\nPlay in your browser: \(ShortCode.baseURL)\(c)\nOr in the app: Play → Join a challenge → paste \(c)"
+        }
         return "Songuesser challenge! \(result) 🎵\nOpen Songuesser → Play → Join a challenge, and paste this code:\n\(challengeCode)"
     }
 
     /// Applies a pasted challenge code and starts that game. Returns false if the code isn't valid.
     @discardableResult
     func joinChallenge(_ text: String) -> Bool {
+        if let s = ShortCode.find(in: text) {
+            genreID = s.genre; era = s.era; difficulty = s.difficulty; profile = s.profile; rounds = s.rounds
+            customArtists = []
+            start(seed: s.seed)
+            return true
+        }
         guard let c = ChallengeCode.decode(text), let seedStr = c["s"] as? String, let seed = UInt64(seedStr) else { return false }
         if let g = c["g"] as? String { genreID = g }
         if let e = c["e"] as? String, let v = Era(rawValue: e) { era = v }

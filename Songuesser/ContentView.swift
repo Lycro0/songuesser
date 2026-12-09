@@ -392,7 +392,7 @@ struct ChallengeJoin: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("JOIN A CHALLENGE").tracking(1).appFont(12, .bold).foregroundColor(game.textColor.opacity(0.6))
             HStack(spacing: 8) {
-                TextField("Paste a challenge code", text: $code)
+                TextField("Paste a code or lycro.net link", text: $code)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .submitLabel(.go).onSubmit(go)
                 Button("Play", action: go)

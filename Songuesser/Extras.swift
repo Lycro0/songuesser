@@ -143,3 +143,60 @@ enum Reminders {
         }
     }
 }
+
+// MARK: - Short lobby codes (lycro.net/songuesser/CODE)
+
+/// A 7-character code that carries the game settings and seed, so the app and the website can play the same game
+/// without a server. Layout (35 bits): genre 5 · era 3 · difficulty 3 · clips 2 · rounds 2 · seed 17 · check 3.
+enum ShortCode {
+    static let alphabet = Array("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+    static let roundOptions = [5, 10, 15, 20]
+    static let seedMax: UInt64 = (1 << 17) - 1
+    static var eras: [Era] { Era.allCases.filter { $0 != .custom } }
+    static var genreIDs: [String] { GenreDef.all.map { $0.id } }
+    static let baseURL = "https://lycro.net/songuesser/"
+
+    struct Settings { let seed: UInt64; let genre: String; let era: Era; let difficulty: Difficulty; let profile: ClipProfile; let rounds: Int }
+
+    static func encode(seed: UInt64, genre: String, era: Era, difficulty: Difficulty, profile: ClipProfile, rounds: Int) -> String? {
+        guard let g = genreIDs.firstIndex(of: genre), g < 32,
+              let e = eras.firstIndex(of: era),
+              let d = Difficulty.allCases.firstIndex(of: difficulty),
+              let p = ClipProfile.allCases.firstIndex(of: profile),
+              let r = roundOptions.firstIndex(of: rounds), seed <= seedMax else { return nil }
+        var v = UInt64(g)
+        v = v << 3 | UInt64(e)
+        v = v << 3 | UInt64(d)
+        v = v << 2 | UInt64(p)
+        v = v << 2 | UInt64(r)
+        v = v << 17 | seed
+        v = v << 3 | (v % 7)
+        return String((0..<7).map { alphabet[Int((v >> UInt64(30 - 5 * $0)) & 31)] })
+    }
+
+    static func decode(_ raw: String) -> Settings? {
+        let chars = raw.uppercased().filter { alphabet.contains($0) }
+        guard chars.count == 7 else { return nil }
+        var v: UInt64 = 0
+        for c in chars { v = v << 5 | UInt64(alphabet.firstIndex(of: c)!) }
+        let check = v & 7
+        var body = v >> 3
+        guard body % 7 == check else { return nil }
+        let seed = body & seedMax; body >>= 17
+        let r = Int(body & 3); body >>= 2
+        let p = Int(body & 3); body >>= 2
+        let d = Int(body & 7); body >>= 3
+        let e = Int(body & 7); body >>= 3
+        let g = Int(body & 31)
+        guard g < genreIDs.count, e < eras.count, d < Difficulty.allCases.count, p < ClipProfile.allCases.count else { return nil }
+        return Settings(seed: seed, genre: genreIDs[g], era: eras[e], difficulty: Difficulty.allCases[d],
+                        profile: ClipProfile.allCases[p], rounds: roundOptions[r])
+    }
+
+    /// Finds a short code in pasted text or a lycro.net/songuesser/CODE link.
+    static func find(in text: String) -> Settings? {
+        let parts = text.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+        for p in parts.reversed() where p.count == 7 { if let s = decode(String(p)) { return s } }
+        return nil
+    }
+}

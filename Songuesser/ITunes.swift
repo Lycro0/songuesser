@@ -35,6 +35,7 @@ enum ITunes {
             URLQueryItem(name: "term", value: term),
             URLQueryItem(name: "media", value: "music"),
             URLQueryItem(name: "entity", value: "song"),
+            URLQueryItem(name: "country", value: "US"),
             URLQueryItem(name: "limit", value: String(min(limit, 200)))
         ]
         if byArtist { items.append(URLQueryItem(name: "attribute", value: "artistTerm")) }
