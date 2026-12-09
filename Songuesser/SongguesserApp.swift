@@ -10,6 +10,7 @@ struct SonguesserApp: App {
                 .environmentObject(game)
                 .environmentObject(SpotifyService.shared)
                 .preferredColorScheme(.dark)
+                .task { await game.loadTrending() }
         }
     }
 }

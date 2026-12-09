@@ -28,6 +28,15 @@ final class GameModel: ObservableObject {
     /// How many search suggestions are listed: 5, 10, 15 or 20.
     @Published var suggestionCount: Int { didSet { d.set(suggestionCount, forKey: "suggestionCount") } }
     @Published var hintsOn: Bool { didSet { d.set(hintsOn, forKey: "hintsOn") } }
+    @Published var players: Int { didSet { d.set(players, forKey: "players") } }
+    @Published var coverClue: Bool { didSet { d.set(coverClue, forKey: "coverClue") } }
+    @Published var reduceEffects: Bool { didSet { d.set(reduceEffects, forKey: "reduceEffects") } }
+    @Published var remindersOn: Bool { didSet { d.set(remindersOn, forKey: "remindersOn"); Reminders.set(enabled: remindersOn) } }
+    @Published var lastFMKey: String { didSet { d.set(lastFMKey, forKey: "lastfmKey") } }
+    @Published var trendingArtists: [String] = []
+    @Published var unlocked: Set<String> = []
+    @Published var playerScores = [0, 0, 0, 0]
+    @Published var extraHint: String?
 
     // MARK: Round state
     @Published var inGame = false
@@ -67,6 +76,8 @@ final class GameModel: ObservableObject {
     private var flashTask: Task<Void, Never>?
     private var spreadTask: Task<Void, Never>?
     private var toastTask: Task<Void, Never>?
+    private var challengeSeed: UInt64?
+    @Published var gameSeed: UInt64 = 1
 
     var finished: Bool { phase == .won || phase == .lost }
     var spotifyGenre: GenreDef? {
@@ -75,7 +86,19 @@ final class GameModel: ObservableObject {
         return GenreDef(id: "spotify", name: "Your Spotify", symbol: "person.crop.circle.fill",
                         color: Color(red: 0.11, green: 0.73, blue: 0.33), artists: a)
     }
-    var availableGenres: [GenreDef] { GenreDef.all + (spotifyGenre.map { [$0] } ?? []) }
+    var trendingGenre: GenreDef? {
+        guard !trendingArtists.isEmpty else { return nil }
+        return GenreDef(id: "trending", name: "Trending now", symbol: "chart.line.uptrend.xyaxis",
+                        color: Color(red: 0.98, green: 0.45, blue: 0.2), artists: trendingArtists)
+    }
+    var availableGenres: [GenreDef] { GenreDef.all + (trendingGenre.map { [$0] } ?? []) + (spotifyGenre.map { [$0] } ?? []) }
+    var showsScore: Bool { !isDaily && (rounds > 0 || players > 1) }
+    var currentPlayer: Int { (roundNumber - 1) % max(1, players) }
+
+    func loadTrending() async {
+        let a = await DeezerCharts.topArtists()
+        if !a.isEmpty { trendingArtists = a }
+    }
     var usingCustomArtists: Bool { !isDaily && !customArtists.isEmpty }
     var genre: GenreDef {
         if usingCustomArtists {
@@ -83,6 +106,7 @@ final class GameModel: ObservableObject {
                             symbol: "person.2.fill", color: Theme.accent, artists: customArtists)
         }
         if genreID == "spotify", let s = spotifyGenre { return s }
+        if genreID == "trending", let t = trendingGenre { return t }
         return GenreDef.find(genreID)
     }
 
@@ -111,6 +135,12 @@ final class GameModel: ObservableObject {
         volume = d.object(forKey: "volume") as? Double ?? 0.8
         hapticsOn = d.object(forKey: "haptics") as? Bool ?? true
         hintsOn = d.object(forKey: "hintsOn") as? Bool ?? true
+        players = d.object(forKey: "players") as? Int ?? 1
+        coverClue = d.object(forKey: "coverClue") as? Bool ?? false
+        reduceEffects = d.object(forKey: "reduceEffects") as? Bool ?? false
+        remindersOn = d.object(forKey: "remindersOn") as? Bool ?? false
+        lastFMKey = d.string(forKey: "lastfmKey") ?? ""
+        unlocked = Set(d.stringArray(forKey: "achievements") ?? [])
         suggestionCount = d.object(forKey: "suggestionCount") as? Int ?? 10
         if let data = d.data(forKey: "stats"), let s = try? JSONDecoder().decode(Stats.self, from: data) { stats = s } else { stats = Stats() }
         dailyResult = d.string(forKey: "dailyResult")
@@ -135,14 +165,18 @@ final class GameModel: ObservableObject {
         if rounds > 0 && roundNumber >= rounds {
             clip.stop()
             showSummary = true
+            if players > 1 { unlock(["versus"]) }
         } else {
             roundNumber += 1
             Task { await newRound() }
         }
     }
 
-    func start(daily: Bool = false) {
+    func start(daily: Bool = false, seed: UInt64? = nil) {
         isDaily = daily
+        challengeSeed = seed
+        gameSeed = seed ?? UInt64.random(in: 1...(1 << 40))
+        playerScores = [0, 0, 0, 0]
         roundNumber = 1; score = 0; lastPoints = 0; roundLog = []; showSummary = false
         inGame = true
         Task { await newRound() }
@@ -161,19 +195,20 @@ final class GameModel: ObservableObject {
         spreadTask?.cancel(); spread = nil
         withAnimation(.easeOut(duration: 0.2)) { textColor = CoverColor.light(themeColor) }
         phase = .loading; stage = 0; guesses = []; suggestions = []; song = nil
-        hintLevel = 0; artistImage = nil; notice = carryNotice; carryNotice = nil; toast = nil
+        hintLevel = 0; artistImage = nil; notice = carryNotice; carryNotice = nil; toast = nil; extraHint = nil
+        if players > 1 && !isDaily { notice = "Player \(currentPlayer + 1)'s turn" }
         steps = profile.steps
 
         let g = isDaily ? GenreDef.everything : genre
         let diff: Difficulty = isDaily ? .medium : difficulty
         let wantedEra: Era = isDaily ? .all : era
         var activeEra = wantedEra
-        var rng = SplitMix(seed: isDaily ? UInt64(dayNumber) : UInt64.random(in: 1...UInt64.max))
+        var rng = SplitMix(seed: isDaily ? UInt64(dayNumber) : gameSeed &+ UInt64(roundNumber) &* 7919)
         func rand(_ n: Int) -> Int { Int(rng.next() % UInt64(n)) }
         let pool = g.id == "custom" ? g.artists : g.pool(fraction: diff.fraction)
         // Custom artists and the hardest levels draw from the artist's whole catalog, every album and single.
-        let fullCatalog = !isDaily && (usingCustomArtists || diff == .expert || diff == .impossible)
-        let played: Set<Int> = isDaily ? [] : Set(playedIDs)
+        let fullCatalog = !isDaily && challengeSeed == nil && (usingCustomArtists || diff == .expert || diff == .impossible)
+        let played: Set<Int> = (isDaily || challengeSeed != nil) ? [] : Set(playedIDs)
         var reachedAPI = false
 
         for attempt in 0..<12 {
@@ -248,13 +283,14 @@ final class GameModel: ObservableObject {
         try await clip.load(url: url)
         song = pick
         phase = .playing
-        if !isDaily {
+        if !isDaily && challengeSeed == nil {
             playedIDs.append(pick.id)
             if playedIDs.count > 5000 { playedIDs.removeFirst(playedIDs.count - 5000) }
             d.set(playedIDs, forKey: "playedIDs")
         }
         playClip()
         Task { artistImage = await Deezer.artistImage(pick.artist) }
+        Task { await loadExtraHint(for: pick) }
     }
 
     func resetHistory() {
@@ -373,17 +409,74 @@ final class GameModel: ObservableObject {
         let pts = won ? max(25, 500 - 100 * stage - 50 * hintLevel) : 0
         lastPoints = pts
         score += pts
+        playerScores[currentPlayer] += pts
         if let s = song { roundLog.append(RoundLog(title: s.title, artist: s.artist, points: pts, won: won)) }
+        checkAchievements(won: won)
         celebrate(won: won)
         clip.play(seconds: 31)
+    }
+
+    private func unlock(_ ids: [String]) {
+        let new = ids.filter { !unlocked.contains($0) }
+        guard let first = new.first else { return }
+        unlocked.formUnion(new)
+        d.set(Array(unlocked), forKey: "achievements")
+        if let a = Achievement.all.first(where: { $0.id == first }) {
+            Task { try? await Task.sleep(nanoseconds: 1_800_000_000); showToast("🏆 \(a.title)", good: true) }
+        }
+    }
+
+    private func checkAchievements(won: Bool) {
+        var ids: [String] = []
+        if stats.won >= 1 { ids.append("firstWin") }
+        if stats.won >= 10 { ids.append("wins10") }
+        if stats.won >= 50 { ids.append("wins50") }
+        if stats.won >= 200 { ids.append("wins200") }
+        if stats.bestStreak >= 5 { ids.append("streak5") }
+        if stats.bestStreak >= 10 { ids.append("streak10") }
+        if stats.played >= 100 { ids.append("played100") }
+        if won && stage == 0 { ids.append("instant") }
+        if won && isDaily { ids.append("daily") }
+        if rounds >= 5 && !isDaily && roundLog.count == rounds && roundLog.allSatisfy({ $0.won }) { ids.append("perfect") }
+        unlock(ids)
+    }
+
+    // MARK: Challenge codes
+
+    var challengeCode: String {
+        ChallengeCode.encode(seed: gameSeed, genre: genreID, era: era.rawValue, difficulty: difficulty.rawValue,
+                             profile: profile.rawValue, rounds: rounds == 0 ? 10 : rounds, yearFrom: yearFrom, yearTo: yearTo,
+                             artists: customArtists)
+    }
+
+    var challengeText: String {
+        let result = phase == .won ? "I got it in \(guesses.count + 1)" : "I missed it"
+        return "Songuesser challenge! \(result) 🎵\nOpen Songuesser → Play → Join a challenge, and paste this code:\n\(challengeCode)"
+    }
+
+    /// Applies a pasted challenge code and starts that game. Returns false if the code isn't valid.
+    @discardableResult
+    func joinChallenge(_ text: String) -> Bool {
+        guard let c = ChallengeCode.decode(text), let seedStr = c["s"] as? String, let seed = UInt64(seedStr) else { return false }
+        if let g = c["g"] as? String { genreID = g }
+        if let e = c["e"] as? String, let v = Era(rawValue: e) { era = v }
+        if let x = c["d"] as? String, let v = Difficulty(rawValue: x) { difficulty = v }
+        if let p = c["p"] as? String, let v = ClipProfile(rawValue: p) { profile = v }
+        if let r = c["r"] as? Int { rounds = r }
+        if let a = c["yf"] as? Int { yearFrom = a }
+        if let b = c["yt"] as? Int { yearTo = b }
+        customArtists = (c["a"] as? [String]) ?? []
+        start(seed: seed)
+        return true
     }
 
     /// After the pulse: the album cover's colour spreads out from the middle of the screen, then becomes the app's accent.
     /// Green (right) or red (wrong) spreads out from the middle of the screen. For a wrong guess mid-round it fades away.
     private func beginSpread(good: Bool) {
         spreadTask?.cancel()
-        spread = Spread(color: good ? .green : .red, good: good)
         Haptics.spread(good: good)
+        if reduceEffects { return }
+        spread = Spread(color: good ? .green : .red, good: good)
         spreadTask = Task {
             try? await Task.sleep(nanoseconds: 1_800_000_000)
             if !Task.isCancelled { withAnimation(.easeOut(duration: 0.25)) { spread = nil } }
@@ -399,10 +492,15 @@ final class GameModel: ObservableObject {
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             let color = await colorTask.value
             guard !Task.isCancelled, song?.id == s.id, let color else { return }
+            let shade = CoverColor.shade(color)
+            if reduceEffects {
+                withAnimation(.easeOut(duration: 0.3)) { themeColor = color; textColor = CoverColor.text(on: shade) }
+                return
+            }
             withAnimation(.easeInOut(duration: 2.5)) {
-                spread?.to = CoverColor.shade(color)
+                spread?.to = shade
                 themeColor = color
-                textColor = CoverColor.text(on: color)
+                textColor = CoverColor.text(on: shade)
             }
         }
     }
@@ -416,6 +514,10 @@ final class GameModel: ObservableObject {
 
     var summaryText: String {
         let correct = roundLog.filter { $0.won }.count
+        if players > 1 {
+            let rows = (0..<players).map { "P\($0 + 1): \(playerScores[$0])" }.joined(separator: " · ")
+            return "Songuesser versus · \(genre.name)\n\(rows)\nBeat us: https://github.com/Lycro0/songuesser"
+        }
         return "Songuesser · \(genre.name) · \(eraLabel)\n\(score) pts · \(correct)/\(roundLog.count) correct\nBeat me: https://github.com/Lycro0/songuesser"
     }
 
@@ -448,8 +550,21 @@ final class GameModel: ObservableObject {
 
     // MARK: Hints
 
+    var maxHints: Int { extraHint == nil ? 3 : 4 }
+
+    /// A fourth hint from MusicBrainz (where the artist is from) or Last.fm (similar artists), when available.
+    private func loadExtraHint(for s: Song) async {
+        var line: String?
+        if LastFM.enabled {
+            let sim = await LastFM.similar(to: s.artist, limit: 3)
+            if !sim.isEmpty { line = "Fans of this artist also like \(sim.joined(separator: ", "))" }
+        }
+        if line == nil, let f = await MusicBrainz.facts(for: s.artist), let l = f.line { line = l }
+        if song?.id == s.id { extraHint = line }
+    }
+
     func nextHint() {
-        guard hintsOn, hintLevel < 3 else { return }
+        guard hintsOn, hintLevel < maxHints else { return }
         hintLevel += 1
         Haptics.tap()
     }
@@ -477,6 +592,7 @@ final class GameModel: ObservableObject {
             else if singleArtist { out.append("Title starts with “\(letter)” and has \(words) \(words == 1 ? "word" : "words")") }
             else { out.append("Artist starts with “\(s.artist.prefix(1).uppercased())”") }
         }
+        if hintLevel >= 4, let e = extraHint { out.append(e) }
         return out
     }
 

@@ -8,7 +8,7 @@ struct ContentView: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
             // Cover colour wins on the result screen, otherwise the accent slowly cycles through the rainbow.
-            let accent = game.themeColor ?? (reduceMotion ? Color(hue: 0.38, saturation: 0.72, brightness: 0.95) : Theme.shifting(at: ctx.date))
+            let accent = game.themeColor ?? ((reduceMotion || game.reduceEffects) ? Color(hue: 0.38, saturation: 0.72, brightness: 0.95) : Theme.shifting(at: ctx.date))
             TabView {
                 HomeView()
                     .tabItem { Label("Play", systemImage: "play.circle.fill") }
@@ -75,6 +75,13 @@ struct HomeView: View {
                             }
                         }
                     }
+                    section("Players", footer: game.players > 1 ? "Pass the phone: players take turns each round and the highest score wins." : "Solo. Pick 2–4 to play pass-and-play.") {
+                        HStack(spacing: 8) {
+                            ForEach(1...4, id: \.self) { n in
+                                Chip(title: n == 1 ? "Solo" : "\(n) players", selected: game.players == n) { game.players = n }
+                            }
+                        }
+                    }
                     section("Difficulty", footer: game.difficulty.blurb) {
                         chipRow(Difficulty.allCases, selected: game.difficulty) { game.difficulty = $0 }
                     }
@@ -83,6 +90,7 @@ struct HomeView: View {
                     }
                     PrimaryButton(title: "Play \(game.genre.name)", icon: "play.fill") { game.start() }
                         .padding(.top, 4)
+                    ChallengeJoin()
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 8)
@@ -212,11 +220,37 @@ struct StatsView: View {
                         }
                     }
                     .card()
+                    achievements
                     rankings
                 }
                 .padding(.horizontal, 18).padding(.bottom, 30)
             }
         }
+    }
+
+    private var achievements: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("ACHIEVEMENTS  \(game.unlocked.count)/\(Achievement.all.count)").tracking(1).appFont(12, .bold)
+                .foregroundColor(game.textColor.opacity(0.6))
+            ForEach(Achievement.all) { a in
+                let on = game.unlocked.contains(a.id)
+                HStack(spacing: 12) {
+                    Image(systemName: on ? a.icon : "lock.fill")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundColor(on ? accent : game.textColor.opacity(0.4))
+                        .frame(width: 34, height: 34)
+                        .background((on ? accent : Color.white).opacity(0.15))
+                        .clipShape(Circle())
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(a.title).appFont(14, .semibold).foregroundColor(game.textColor.opacity(on ? 1 : 0.5))
+                        Text(a.detail).appFont(12).foregroundColor(game.textColor.opacity(on ? 0.7 : 0.4))
+                    }
+                    Spacer()
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
     }
 
     @ViewBuilder private var rankings: some View {
@@ -284,14 +318,23 @@ struct SettingsView: View {
                     }
                     .pickerStyle(.segmented)
                     Toggle("Haptics", isOn: $game.hapticsOn)
+                    Toggle("Reduce effects (no colour spread or drift)", isOn: $game.reduceEffects)
                     Toggle("Hints button", isOn: $game.hintsOn)
                 }
                 Section("Gameplay") {
                     Toggle("Skip remixes, live & instrumentals", isOn: $game.cleanOnly)
+                    Toggle("Blurred cover clue (sharpens each clip)", isOn: $game.coverClue)
+                    Toggle("Daily challenge reminder (6 pm)", isOn: $game.remindersOn)
                     Picker("Search suggestions shown", selection: $game.suggestionCount) {
                         ForEach([5, 10, 15, 20], id: \.self) { Text("\($0)").tag($0) }
                     }
                     .pickerStyle(.segmented)
+                }
+                Section("Last.fm") {
+                    TextField("Last.fm API key (optional)", text: $game.lastFMKey)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Text("Adds an \"Add similar artists\" button for your artist list and a \"fans also like\" hint. Get a free key at last.fm/api/account/create.")
+                        .font(.footnote).foregroundColor(game.textColor.opacity(0.6))
                 }
                 Section("Spotify") {
                     if spotify.isLoggedIn {
@@ -317,7 +360,7 @@ struct SettingsView: View {
                     Button("Reset stats", role: .destructive) { confirmReset = true }
                 }
                 Section("About") {
-                    Text("Songs, previews, covers and release years come from the Apple iTunes Search API. Artist photos come from the Deezer API. Neither needs an account.")
+                    Text("Songs, previews, covers and release years come from the Apple iTunes Search API. Artist photos and the Trending chart come from the Deezer API, and artist facts for hints from MusicBrainz. None of these need an account.")
                         .font(.footnote).foregroundColor(game.textColor.opacity(0.6))
                     Link("Source on GitHub", destination: URL(string: "https://github.com/Lycro0/songuesser")!)
                 }
@@ -335,6 +378,38 @@ struct SettingsView: View {
     }
 }
 
+// MARK: - Join a challenge
+
+struct ChallengeJoin: View {
+    @EnvironmentObject var game: GameModel
+    @Environment(\.arcade) private var arcade
+    @State private var code = ""
+    @State private var bad = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("JOIN A CHALLENGE").tracking(1).appFont(12, .bold).foregroundColor(game.textColor.opacity(0.6))
+            HStack(spacing: 8) {
+                TextField("Paste a challenge code", text: $code)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .submitLabel(.go).onSubmit(go)
+                Button("Play", action: go)
+                    .appFont(15, .bold).foregroundColor(game.textColor)
+                    .disabled(code.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            .padding(12)
+            .glass(RoundedRectangle(cornerRadius: arcade ? 4 : 16, style: .continuous))
+            if bad { Text("That doesn't look like a Songuesser challenge code.").appFont(12).foregroundColor(.orange) }
+            else { Text("Friends get the same songs when they use the same code.").appFont(12).foregroundColor(game.textColor.opacity(0.6)) }
+        }
+    }
+
+    private func go() {
+        bad = !game.joinChallenge(code)
+        if !bad { code = "" }
+    }
+}
+
 // MARK: - Artist picker
 
 struct ArtistPicker: View {
@@ -344,6 +419,8 @@ struct ArtistPicker: View {
     @State private var query = ""
     @State private var results: [Suggestion] = []
     @State private var task: Task<Void, Never>?
+    @State private var similarBusy = false
+    @EnvironmentObject var spotify: SpotifyService
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -398,9 +475,41 @@ struct ArtistPicker: View {
                         }
                     }
                 }
-                Button("Clear all artists") { game.customArtists = [] }
-                    .appFont(13, .semibold).foregroundColor(.red)
+                HStack(spacing: 16) {
+                    Button("Clear all artists") { game.customArtists = [] }
+                        .appFont(13, .semibold).foregroundColor(.red)
+                    if !game.lastFMKey.isEmpty {
+                        Button(similarBusy ? "Finding…" : "Add similar artists") { addSimilar() }
+                            .appFont(13, .semibold).foregroundColor(accent).disabled(similarBusy)
+                    }
+                }
             }
+            if spotify.isLoggedIn && !spotify.playlists.isEmpty {
+                Menu {
+                    ForEach(spotify.playlists, id: \.id) { p in
+                        Button(p.name) { usePlaylist(p.id) }
+                    }
+                } label: {
+                    Label("Use a Spotify playlist", systemImage: "music.note.list")
+                        .appFont(13, .semibold).foregroundColor(accent)
+                }
+            }
+        }
+    }
+
+    private func addSimilar() {
+        similarBusy = true
+        let seeds = Array(game.customArtists.prefix(5))
+        Task {
+            for a in seeds { for s in await LastFM.similar(to: a, limit: 5) { game.addCustomArtist(s) } }
+            similarBusy = false
+        }
+    }
+
+    private func usePlaylist(_ id: String) {
+        Task {
+            let artists = await spotify.playlistArtists(id)
+            if !artists.isEmpty { game.customArtists = artists; Haptics.success() }
         }
     }
 

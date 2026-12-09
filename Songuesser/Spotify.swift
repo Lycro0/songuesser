@@ -46,6 +46,7 @@ final class SpotifyService: NSObject, ObservableObject, ASWebAuthenticationPrese
     @Published var isLoggedIn = false
     @Published var displayName: String?
     @Published var topArtists: [String] = []
+    @Published var playlists: [(id: String, name: String)] = []
     @Published var status: String?
     @Published var busy = false
 
@@ -195,6 +196,33 @@ final class SpotifyService: NSObject, ObservableObject, ASWebAuthenticationPrese
             displayName = me.display_name ?? me.id
         } catch { status = describe(error); return }
         await loadTopArtists()
+        await loadPlaylists()
+    }
+
+    func loadPlaylists() async {
+        guard let data = try? await api("GET", "/me/playlists", query: [URLQueryItem(name: "limit", value: "50")]),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let items = json["items"] as? [[String: Any]] else { return }
+        playlists = items.compactMap { i in
+            guard let id = i["id"] as? String, let name = i["name"] as? String else { return nil }
+            return (id: id, name: name)
+        }
+    }
+
+    /// The most frequent artists in a playlist (first 100 tracks).
+    func playlistArtists(_ id: String) async -> [String] {
+        var data = try? await api("GET", "/playlists/\(id)/items", query: [URLQueryItem(name: "limit", value: "100")])
+        if data == nil { data = try? await api("GET", "/playlists/\(id)/tracks", query: [URLQueryItem(name: "limit", value: "100")]) }
+        guard let data, let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let items = json["items"] as? [[String: Any]] else { return [] }
+        var counts: [String: Int] = [:]
+        for i in items {
+            let t = (i["track"] as? [String: Any]) ?? (i["item"] as? [String: Any])
+            for a in (t?["artists"] as? [[String: Any]]) ?? [] {
+                if let n = a["name"] as? String { counts[n, default: 0] += 1 }
+            }
+        }
+        return counts.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.prefix(40).map { $0.key }
     }
 
     func loadTopArtists() async {

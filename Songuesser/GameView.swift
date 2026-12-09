@@ -66,8 +66,9 @@ struct GameView: View {
             }
             Spacer()
             Group {
-                if game.rounds > 0 && !game.isDaily {
-                    Label("\(game.score)", systemImage: "star.fill").foregroundColor(game.textColor)
+                if game.showsScore {
+                    Label(game.players > 1 ? "P\(game.currentPlayer + 1) · \(game.playerScores[game.currentPlayer])" : "\(game.score)",
+                          systemImage: "star.fill").foregroundColor(game.textColor)
                 } else {
                     Label("\(game.stats.streak)", systemImage: "flame.fill").foregroundColor(.orange)
                 }
@@ -119,6 +120,15 @@ struct GameView: View {
                 Text(game.mode == .song ? "Which song is this?" : "Which artist is this?")
                     .appFont(16, .semibold).foregroundColor(game.textColor)
                 Text("Listen for synths, drums or voices").appFont(12).foregroundColor(game.textColor.opacity(0.6))
+                if game.coverClue, let art = game.song?.artworkURL {
+                    // Cover clue: the artwork starts very blurry and sharpens with every clip.
+                    AsyncImage(url: art) { $0.resizable().scaledToFill() } placeholder: { Color.white.opacity(0.08) }
+                        .frame(width: 150, height: 150)
+                        .blur(radius: max(0, 36 - CGFloat(game.stage) * (36 / CGFloat(max(1, game.steps.count - 1)))), opaque: true)
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .animation(.easeOut(duration: 0.3), value: game.stage)
+                        .padding(.top, 6)
+                }
             }.padding(.top, 8)
         case .won, .lost:
             ResultCard()
@@ -225,7 +235,7 @@ struct GameView: View {
                         .foregroundColor(game.textColor)
                         .glass(RoundedRectangle(cornerRadius: arcade ? 3 : 16, style: .continuous), interactive: true)
                 }
-                if game.hintsOn && game.hintLevel < 3 {
+                if game.hintsOn && game.hintLevel < game.maxHints {
                     Button { game.nextHint() } label: {
                         Label("Hint", systemImage: "lightbulb.fill")
                             .appFont(14, .semibold).frame(width: 100, height: 42)
@@ -317,7 +327,7 @@ struct ResultCard: View {
                     .appFont(16, .bold).foregroundColor(game.phase == .won ? accent : game.textColor.opacity(0.8))
                 Text(s.title).appFont(24, .heavy).foregroundColor(game.textColor).multilineTextAlignment(.center)
                 Text(s.artist).appFont(16, .semibold).foregroundColor(game.textColor.opacity(0.6))
-                if game.rounds > 0 && !game.isDaily {
+                if game.showsScore {
                     Text(game.lastPoints > 0 ? "+\(game.lastPoints) pts" : "No points")
                         .appFont(15, .bold).foregroundColor(game.textColor)
                 }
@@ -332,7 +342,7 @@ struct ResultCard: View {
                 VStack(spacing: 10) {
                     HStack(spacing: 10) {
                         PrimaryButton(title: "Replay", icon: "play.fill", filled: false) { game.playClip() }
-                        ShareLink(item: game.shareText) {
+                        ShareLink(item: game.isDaily ? game.shareText : game.challengeText) {
                             Label("Challenge", systemImage: "person.2.fill")
                                 .appFont(16, .bold).frame(maxWidth: .infinity, minHeight: 50)
                                 .foregroundColor(game.textColor)
@@ -345,6 +355,14 @@ struct ResultCard: View {
                                 .appFont(15, .semibold).frame(maxWidth: .infinity, minHeight: 44)
                                 .foregroundColor(game.textColor)
 .glass(RoundedRectangle(cornerRadius: arcade ? 3 : 18, style: .continuous), interactive: true)
+                        }
+                    }
+                    if let yt = URL(string: "https://music.youtube.com/search?q=" + ("\(s.title) \(s.artist)".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")) {
+                        Link(destination: yt) {
+                            Label("Open in YouTube Music", systemImage: "play.rectangle")
+                                .appFont(15, .semibold).frame(maxWidth: .infinity, minHeight: 44)
+                                .foregroundColor(game.textColor)
+                                .glass(RoundedRectangle(cornerRadius: arcade ? 3 : 18, style: .continuous), interactive: true)
                         }
                     }
                     spotifyButton(s)
@@ -414,7 +432,21 @@ struct SummaryCard: View {
     var body: some View {
         VStack(spacing: 14) {
             Text("Game over").appFont(26, .heavy).foregroundColor(game.textColor)
-            Text("\(game.score)").appFont(56, .heavy).foregroundColor(game.textColor)
+            if game.players > 1 {
+                let best = game.playerScores.prefix(game.players).max() ?? 0
+                ForEach(0..<game.players, id: \.self) { i in
+                    HStack {
+                        Text("Player \(i + 1)").appFont(18, .bold)
+                        if game.playerScores[i] == best && best > 0 { Image(systemName: "crown.fill") }
+                        Spacer()
+                        Text("\(game.playerScores[i])").appFont(22, .heavy)
+                    }
+                    .foregroundColor(game.textColor)
+                    .card(12)
+                }
+            } else {
+                Text("\(game.score)").appFont(56, .heavy).foregroundColor(game.textColor)
+            }
             Text("points · \(game.roundLog.filter { $0.won }.count)/\(game.roundLog.count) correct")
                 .appFont(14).foregroundColor(game.textColor.opacity(0.6))
             VStack(spacing: 6) {
