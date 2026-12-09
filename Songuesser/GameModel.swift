@@ -44,6 +44,7 @@ final class GameModel: ObservableObject {
     @Published var lastPoints = 0
     @Published var roundLog: [RoundLog] = []
     @Published var showSummary = false
+    @Published var themeColor: Color?
     @Published var steps: [Double] = ClipProfile.fast.steps
 
     // MARK: Stats / daily
@@ -86,7 +87,7 @@ final class GameModel: ObservableObject {
         genreID = d.string(forKey: "genre") ?? "kpop"
         era = Era(rawValue: d.string(forKey: "era") ?? "") ?? .all
         difficulty = Difficulty(rawValue: d.string(forKey: "difficulty") ?? "") ?? .easy
-        mode = GuessMode(rawValue: d.string(forKey: "mode") ?? "") ?? .song
+        mode = .song
         profile = ClipProfile(rawValue: d.string(forKey: "profile") ?? "") ?? .fast
         customArtists = d.stringArray(forKey: "customArtists") ?? []
         yearFrom = d.object(forKey: "yearFrom") as? Int ?? 2010
@@ -132,6 +133,7 @@ final class GameModel: ObservableObject {
 
     func close() {
         clip.stop()
+        themeColor = nil
         inGame = false
         phase = .idle
     }
@@ -140,6 +142,7 @@ final class GameModel: ObservableObject {
         clip.stop()
         phase = .loading; stage = 0; guesses = []; suggestions = []; song = nil
         hintLevel = 0; artistImage = nil; notice = nil; toast = nil
+        withAnimation(.easeInOut(duration: 0.4)) { themeColor = nil }
         steps = profile.steps
 
         let g = isDaily ? GenreDef.everything : genre
@@ -271,7 +274,18 @@ final class GameModel: ObservableObject {
         lastPoints = pts
         score += pts
         if let s = song { roundLog.append(RoundLog(title: s.title, artist: s.artist, points: pts, won: won)) }
+        if let s = song { loadTheme(for: s) }
         clip.play(seconds: 31)
+    }
+
+    /// Recolours the app to match the album cover once the round is over.
+    private func loadTheme(for s: Song) {
+        guard let url = s.thumbURL ?? s.artworkURL else { return }
+        Task {
+            guard let (data, _) = try? await URLSession.shared.data(from: url),
+                  let img = UIImage(data: data), let c = CoverColor.dominant(img) else { return }
+            if song?.id == s.id { withAnimation(.easeInOut(duration: 0.7)) { themeColor = c } }
+        }
     }
 
     var summaryText: String {

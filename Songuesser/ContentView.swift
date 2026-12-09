@@ -20,6 +20,8 @@ struct ContentView: View {
                 .environmentObject(game)
                 .environmentObject(SpotifyService.shared)
                 .environment(\.arcade, style == "Arcade")
+                .environment(\.appAccent, game.themeColor ?? Theme.accent)
+                .animation(.easeInOut(duration: 0.6), value: game.themeColor)
                 .preferredColorScheme(.dark)
         }
     }
@@ -68,9 +70,6 @@ struct HomeView: View {
                     }
                     section("Difficulty", footer: game.difficulty.blurb) {
                         chipRow(Difficulty.allCases, selected: game.difficulty) { game.difficulty = $0 }
-                    }
-                    section("Guess the") {
-                        chipRow(GuessMode.allCases, selected: game.mode) { game.mode = $0 }
                     }
                     section("Clip lengths", footer: game.profile.blurb) {
                         chipRow(ClipProfile.allCases, selected: game.profile) { game.profile = $0 }
@@ -163,10 +162,10 @@ struct HomeView: View {
                 Spacer(minLength: 0)
             }
             .padding(10)
-            .background(on ? g.color.opacity(0.18) : Theme.card)
-            .overlay(RoundedRectangle(cornerRadius: arcade ? 4 : 14, style: .continuous)
-                .stroke(on ? g.color : Color.white.opacity(0.08), lineWidth: on ? 2 : 1))
-            .clipShape(RoundedRectangle(cornerRadius: arcade ? 4 : 14, style: .continuous))
+            .glass(RoundedRectangle(cornerRadius: arcade ? 4 : 16, style: .continuous),
+                   tint: on ? g.color.opacity(0.55) : nil, interactive: true)
+            .overlay(RoundedRectangle(cornerRadius: arcade ? 4 : 16, style: .continuous)
+                .stroke(on ? g.color : Color.clear, lineWidth: 2))
         }
         .buttonStyle(.plain)
     }
@@ -317,8 +316,7 @@ struct ArtistPicker: View {
                 }
             }
             .padding(12)
-            .background(Color.white.opacity(0.08))
-            .clipShape(RoundedRectangle(cornerRadius: arcade ? 4 : 12, style: .continuous))
+            .glass(RoundedRectangle(cornerRadius: arcade ? 4 : 16, style: .continuous))
             .onChange(of: query) { search($0) }
 
             if !results.isEmpty {

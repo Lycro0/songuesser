@@ -14,12 +14,60 @@ enum Haptics {
     static func error() { if enabled { UINotificationFeedbackGenerator().notificationOccurred(.error) } }
 }
 
+// MARK: - Environment
+
 private struct ArcadeKey: EnvironmentKey { static let defaultValue = false }
+private struct AccentKey: EnvironmentKey { static let defaultValue = Theme.accent }
 extension EnvironmentValues {
     var arcade: Bool {
         get { self[ArcadeKey.self] }
         set { self[ArcadeKey.self] = newValue }
     }
+    /// The app's accent. Turns into the album cover's colour on the result screen.
+    var appAccent: Color {
+        get { self[AccentKey.self] }
+        set { self[AccentKey.self] = newValue }
+    }
+}
+
+// MARK: - Liquid Glass
+
+#if compiler(>=6.2)
+@available(iOS 26.0, *)
+private func makeGlass(tint: Color?, interactive: Bool) -> Glass {
+    var g = Glass.regular
+    if let tint { g = g.tint(tint) }
+    if interactive { g = g.interactive() }
+    return g
+}
+#endif
+
+extension View {
+    /// Liquid Glass on iOS 26+, frosted material on older iOS.
+    @ViewBuilder
+    func glass<S: Shape>(_ shape: S, tint: Color? = nil, interactive: Bool = false) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            self.glassEffect(makeGlass(tint: tint, interactive: interactive), in: shape)
+        } else {
+            self.fallbackGlass(shape, tint: tint)
+        }
+        #else
+        self.fallbackGlass(shape, tint: tint)
+        #endif
+    }
+
+    fileprivate func fallbackGlass<S: Shape>(_ shape: S, tint: Color?) -> some View {
+        self
+            .background(.ultraThinMaterial, in: shape)
+            .background(tint.map { $0.opacity(0.7) } ?? Color.clear, in: shape)
+            .overlay(shape.stroke(Color.white.opacity(0.12)))
+    }
+
+    func appFont(_ size: CGFloat, _ weight: Font.Weight = .regular) -> some View {
+        modifier(AppFont(size: size, weight: weight))
+    }
+    func card(_ padding: CGFloat = 14) -> some View { modifier(CardStyle(padding: padding)) }
 }
 
 struct AppFont: ViewModifier {
@@ -35,28 +83,20 @@ struct CardStyle: ViewModifier {
     @Environment(\.arcade) private var arcade
     let padding: CGFloat
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: arcade ? 4 : 16, style: .continuous)
         content
             .padding(padding)
-            .background(Theme.card)
-            .overlay(shape.stroke(Color.white.opacity(0.08)))
-            .clipShape(shape)
+            .glass(RoundedRectangle(cornerRadius: arcade ? 4 : 20, style: .continuous))
     }
-}
-
-extension View {
-    func appFont(_ size: CGFloat, _ weight: Font.Weight = .regular) -> some View {
-        modifier(AppFont(size: size, weight: weight))
-    }
-    func card(_ padding: CGFloat = 14) -> some View { modifier(CardStyle(padding: padding)) }
 }
 
 struct AppBackground: View {
+    @Environment(\.appAccent) private var accent
     var body: some View {
         ZStack {
             Theme.bg
-            RadialGradient(colors: [Theme.accent.opacity(0.18), .clear], center: .topTrailing, startRadius: 10, endRadius: 420)
-            RadialGradient(colors: [Color.purple.opacity(0.10), .clear], center: .bottomLeading, startRadius: 10, endRadius: 380)
+            RadialGradient(colors: [accent.opacity(0.38), .clear], center: .topTrailing, startRadius: 10, endRadius: 480)
+            RadialGradient(colors: [accent.opacity(0.20), .clear], center: .bottomLeading, startRadius: 10, endRadius: 420)
+            RadialGradient(colors: [Color.purple.opacity(0.14), .clear], center: .center, startRadius: 10, endRadius: 360)
         }
         .ignoresSafeArea()
     }
@@ -64,6 +104,7 @@ struct AppBackground: View {
 
 struct Chip: View {
     @Environment(\.arcade) private var arcade
+    @Environment(\.appAccent) private var accent
     let title: String
     let selected: Bool
     let action: () -> Void
@@ -72,9 +113,9 @@ struct Chip: View {
             Text(title)
                 .appFont(14, .semibold)
                 .padding(.horizontal, 14).padding(.vertical, 9)
-                .background(selected ? Theme.accent : Color.white.opacity(0.08))
-                .foregroundColor(selected ? .black : .white)
-                .clipShape(RoundedRectangle(cornerRadius: arcade ? 3 : 20, style: .continuous))
+                .foregroundColor(.white)
+                .glass(RoundedRectangle(cornerRadius: arcade ? 3 : 20, style: .continuous),
+                       tint: selected ? accent : nil, interactive: true)
         }
         .buttonStyle(.plain)
     }
@@ -82,6 +123,7 @@ struct Chip: View {
 
 struct PrimaryButton: View {
     @Environment(\.arcade) private var arcade
+    @Environment(\.appAccent) private var accent
     let title: String
     let icon: String
     var filled = true
@@ -91,11 +133,58 @@ struct PrimaryButton: View {
             Label(title, systemImage: icon)
                 .appFont(16, .bold)
                 .frame(maxWidth: .infinity, minHeight: 50)
-                .background(filled ? Theme.accent : Color.white.opacity(0.1))
-                .foregroundColor(filled ? .black : .white)
-                .clipShape(RoundedRectangle(cornerRadius: arcade ? 3 : 14, style: .continuous))
-                .shadow(color: filled ? Theme.accent.opacity(arcade ? 0.7 : 0.25) : .clear, radius: arcade ? 12 : 8)
+                .foregroundColor(.white)
+                .glass(RoundedRectangle(cornerRadius: arcade ? 3 : 18, style: .continuous),
+                       tint: filled ? accent : nil, interactive: true)
         }
         .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Album cover colour
+
+enum CoverColor {
+    /// Picks the most prominent vivid colour of an image and lifts it so it works as an accent on a dark background.
+    static func dominant(_ image: UIImage) -> Color? {
+        guard let cg = image.cgImage else { return nil }
+        let w = 40, h = 40
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        guard let ctx = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+
+        var weight = [Double](repeating: 0, count: 12)
+        var sumS = [Double](repeating: 0, count: 12)
+        var sumB = [Double](repeating: 0, count: 12)
+        var totalS = 0.0
+        for i in 0..<(w * h) {
+            let r = CGFloat(px[i * 4]) / 255, g = CGFloat(px[i * 4 + 1]) / 255, b = CGFloat(px[i * 4 + 2]) / 255
+            var hue: CGFloat = 0, sat: CGFloat = 0, bri: CGFloat = 0, a: CGFloat = 0
+            UIColor(red: r, green: g, blue: b, alpha: 1).getHue(&hue, saturation: &sat, brightness: &bri, alpha: &a)
+            totalS += Double(sat)
+            guard bri > 0.15 else { continue }
+            let bin = min(11, Int(hue * 12))
+            weight[bin] += Double(sat * bri) + 0.01
+            sumS[bin] += Double(sat); sumB[bin] += Double(bri)
+        }
+        // Mostly grey artwork: use a soft neutral accent.
+        if totalS / Double(w * h) < 0.12 { return Color(hue: 0, saturation: 0, brightness: 0.85) }
+        guard let best = weight.indices.max(by: { weight[$0] < weight[$1] }), weight[best] > 0 else { return nil }
+        let hue = (Double(best) * 30 + 15) / 360
+        let avgS = sumS[best] / max(1, Double(binCount(px, w * h, best)))
+        let avgB = sumB[best] / max(1, Double(binCount(px, w * h, best)))
+        return Color(hue: hue, saturation: min(1, max(0.5, avgS)), brightness: max(0.72, min(1, avgB + 0.1)))
+    }
+
+    private static func binCount(_ px: [UInt8], _ n: Int, _ bin: Int) -> Int {
+        var c = 0
+        for i in 0..<n {
+            let r = CGFloat(px[i * 4]) / 255, g = CGFloat(px[i * 4 + 1]) / 255, b = CGFloat(px[i * 4 + 2]) / 255
+            var hue: CGFloat = 0, sat: CGFloat = 0, bri: CGFloat = 0, a: CGFloat = 0
+            UIColor(red: r, green: g, blue: b, alpha: 1).getHue(&hue, saturation: &sat, brightness: &bri, alpha: &a)
+            if bri > 0.15 && min(11, Int(hue * 12)) == bin { c += 1 }
+        }
+        return c
     }
 }

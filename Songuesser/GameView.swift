@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct GameView: View {
+    @Environment(\.appAccent) private var accent
     @EnvironmentObject var game: GameModel
     @Environment(\.arcade) private var arcade
     @State private var query = ""
@@ -32,9 +33,8 @@ struct GameView: View {
                 Text(t.text)
                     .appFont(15, .bold)
                     .padding(.horizontal, 18).padding(.vertical, 10)
-                    .background(t.good ? Theme.accent : Color.red.opacity(0.9))
-                    .foregroundColor(t.good ? .black : .white)
-                    .clipShape(Capsule())
+                    .foregroundColor(.white)
+                    .glass(Capsule(), tint: t.good ? accent : .red)
                     .padding(.top, 56)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
@@ -47,7 +47,7 @@ struct GameView: View {
         HStack {
             Button { game.close() } label: {
                 Image(systemName: "xmark").font(.system(size: 15, weight: .bold))
-                    .frame(width: 36, height: 36).background(Color.white.opacity(0.1)).clipShape(Circle())
+                    .frame(width: 36, height: 36).glass(Circle(), interactive: true)
             }
             .foregroundColor(.white)
             Spacer()
@@ -59,7 +59,7 @@ struct GameView: View {
             Spacer()
             Group {
                 if game.rounds > 0 && !game.isDaily {
-                    Label("\(game.score)", systemImage: "star.fill").foregroundColor(Theme.accent)
+                    Label("\(game.score)", systemImage: "star.fill").foregroundColor(accent)
                 } else {
                     Label("\(game.stats.streak)", systemImage: "flame.fill").foregroundColor(.orange)
                 }
@@ -78,10 +78,10 @@ struct GameView: View {
                 Text(s < 1 ? String(format: "%.1fs", s) : "\(Int(s))s")
                     .appFont(12, .bold)
                     .frame(maxWidth: .infinity, minHeight: 34)
-                    .background(current ? Theme.accent : (unlocked ? Theme.accent.opacity(0.3) : Color.white.opacity(0.07)))
-                    .foregroundColor(current ? .black : (unlocked ? .white : .gray))
-                    .clipShape(RoundedRectangle(cornerRadius: arcade ? 3 : 10, style: .continuous))
-                    .shadow(color: arcade && current ? Theme.accent.opacity(0.8) : .clear, radius: 8)
+                    .foregroundColor(current || unlocked ? .white : .gray)
+                    .glass(RoundedRectangle(cornerRadius: arcade ? 3 : 12, style: .continuous),
+                           tint: current ? accent : (unlocked ? accent.opacity(0.35) : nil))
+                    .shadow(color: arcade && current ? accent.opacity(0.8) : .clear, radius: 8)
                     .animation(.easeInOut(duration: 0.25), value: game.stage)
             }
         }
@@ -92,7 +92,7 @@ struct GameView: View {
         switch game.phase {
         case .idle, .loading:
             VStack(spacing: 12) {
-                ProgressView().tint(Theme.accent).scaleEffect(1.3)
+                ProgressView().tint(accent).scaleEffect(1.3)
                 Text("Finding a song…").appFont(14).foregroundColor(.gray)
             }.padding(.vertical, 60)
         case .error(let msg):
@@ -170,8 +170,8 @@ struct GameView: View {
                         Divider().overlay(Color.white.opacity(0.08))
                     }
                 }
-                .background(.ultraThinMaterial)
-                .clipShape(RoundedRectangle(cornerRadius: arcade ? 4 : 14, style: .continuous))
+                .background(Color.white.opacity(0.06))
+                .clipShape(RoundedRectangle(cornerRadius: arcade ? 4 : 16, style: .continuous))
             }
 
             HStack(spacing: 8) {
@@ -189,14 +189,13 @@ struct GameView: View {
                     }
                 }
                 .padding(12)
-                .background(Color.white.opacity(0.1))
-                .clipShape(RoundedRectangle(cornerRadius: arcade ? 4 : 12, style: .continuous))
+                .glass(RoundedRectangle(cornerRadius: arcade ? 4 : 22, style: .continuous))
                 .onChange(of: query) { game.updateSuggestions(for: $0) }
 
                 Button(action: send) {
                     Image(systemName: "arrow.up").font(.system(size: 18, weight: .bold))
-                        .foregroundColor(.black).frame(width: 46, height: 46)
-                        .background(query.isEmpty ? Color.gray : Theme.accent).clipShape(Circle())
+                        .foregroundColor(.white).frame(width: 46, height: 46)
+                        .glass(Circle(), tint: query.isEmpty ? nil : accent, interactive: true)
                 }
                 .disabled(query.trimmingCharacters(in: .whitespaces).isEmpty)
             }
@@ -206,21 +205,22 @@ struct GameView: View {
                 Button { query = ""; game.skip() } label: {
                     Label(next.map { "Skip (+\($0 < 1 ? String(format: "%.1f", $0) : String(Int($0)))s)" } ?? "Give up", systemImage: "forward.fill")
                         .appFont(14, .semibold).frame(maxWidth: .infinity, minHeight: 42)
-                        .background(Color.white.opacity(0.1)).foregroundColor(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: arcade ? 3 : 12, style: .continuous))
+                        .foregroundColor(.white)
+                        .glass(RoundedRectangle(cornerRadius: arcade ? 3 : 16, style: .continuous), interactive: true)
                 }
                 if game.hintsOn && game.hintLevel < 3 {
                     Button { game.nextHint() } label: {
                         Label("Hint", systemImage: "lightbulb.fill")
                             .appFont(14, .semibold).frame(width: 100, height: 42)
-                            .background(Color.yellow.opacity(0.18)).foregroundColor(.yellow)
-                            .clipShape(RoundedRectangle(cornerRadius: arcade ? 3 : 12, style: .continuous))
+                            .foregroundColor(.white)
+                            .glass(RoundedRectangle(cornerRadius: arcade ? 3 : 16, style: .continuous), tint: .yellow.opacity(0.6), interactive: true)
                     }
                 }
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
-        .background(.ultraThinMaterial)
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .glass(RoundedRectangle(cornerRadius: arcade ? 4 : 30, style: .continuous))
+        .padding(.horizontal, 10).padding(.bottom, 4)
     }
 
     private func send() {
@@ -233,6 +233,7 @@ struct GameView: View {
 // MARK: - Play button
 
 struct PlayButton: View {
+    @Environment(\.appAccent) private var accent
     @ObservedObject var clip: ClipPlayer
     @Environment(\.arcade) private var arcade
     let action: () -> Void
@@ -242,14 +243,13 @@ struct PlayButton: View {
             ZStack {
                 Circle().stroke(Color.white.opacity(0.1), lineWidth: 7)
                 Circle().trim(from: 0, to: clip.progress)
-                    .stroke(Theme.accent, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                    .stroke(accent, style: StrokeStyle(lineWidth: 7, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 Image(systemName: clip.isPlaying ? "speaker.wave.3.fill" : "play.fill")
-                    .font(.system(size: 40)).foregroundColor(.black)
+                    .font(.system(size: 40)).foregroundColor(.white)
                     .frame(width: 104, height: 104)
-                    .background(Theme.accent)
-                    .clipShape(arcade ? AnyShape(Rectangle()) : AnyShape(Circle()))
-                    .shadow(color: Theme.accent.opacity(arcade ? 0.8 : 0.35), radius: clip.isPlaying ? 22 : 10)
+                    .glass(arcade ? AnyShape(Rectangle()) : AnyShape(Circle()), tint: accent, interactive: true)
+                    .shadow(color: accent.opacity(arcade ? 0.8 : 0.35), radius: clip.isPlaying ? 22 : 10)
             }
             .frame(width: 128, height: 128)
             .scaleEffect(clip.isPlaying ? 1.04 : 1)
@@ -262,6 +262,7 @@ struct PlayButton: View {
 // MARK: - Result
 
 struct ResultCard: View {
+    @Environment(\.appAccent) private var accent
     @EnvironmentObject var game: GameModel
     @EnvironmentObject var spotify: SpotifyService
     @Environment(\.arcade) private var arcade
@@ -292,12 +293,12 @@ struct ResultCard: View {
                 .padding(.top, 6)
 
                 Text(game.phase == .won ? "Nailed it in \(game.guesses.count + 1) \(game.guesses.isEmpty ? "try" : "tries")! 🎉" : "It was…")
-                    .appFont(16, .bold).foregroundColor(game.phase == .won ? Theme.accent : .red)
+                    .appFont(16, .bold).foregroundColor(game.phase == .won ? accent : .red)
                 Text(s.title).appFont(24, .heavy).foregroundColor(.white).multilineTextAlignment(.center)
                 Text(s.artist).appFont(16, .semibold).foregroundColor(.gray)
                 if game.rounds > 0 && !game.isDaily {
                     Text(game.lastPoints > 0 ? "+\(game.lastPoints) pts" : "No points")
-                        .appFont(15, .bold).foregroundColor(Theme.accent)
+                        .appFont(15, .bold).foregroundColor(accent)
                 }
 
                 HStack(spacing: 8) {
@@ -313,21 +314,21 @@ struct ResultCard: View {
                         ShareLink(item: game.shareText) {
                             Label("Challenge", systemImage: "person.2.fill")
                                 .appFont(16, .bold).frame(maxWidth: .infinity, minHeight: 50)
-                                .background(Color.white.opacity(0.1)).foregroundColor(.white)
-                                .clipShape(RoundedRectangle(cornerRadius: arcade ? 3 : 14, style: .continuous))
+                                .foregroundColor(.white)
+.glass(RoundedRectangle(cornerRadius: arcade ? 3 : 18, style: .continuous), interactive: true)
                         }
                     }
                     if let url = s.storeURL {
                         Link(destination: url) {
                             Label("Open in Apple Music", systemImage: "arrow.up.right.square")
                                 .appFont(15, .semibold).frame(maxWidth: .infinity, minHeight: 44)
-                                .background(Color.white.opacity(0.1)).foregroundColor(.white)
-                                .clipShape(RoundedRectangle(cornerRadius: arcade ? 3 : 14, style: .continuous))
+                                .foregroundColor(.white)
+.glass(RoundedRectangle(cornerRadius: arcade ? 3 : 18, style: .continuous), interactive: true)
                         }
                     }
                     spotifyButton(s)
                     if let m = spMsg {
-                        Text(m).appFont(12).foregroundColor(spOK ? Theme.accent : .orange).multilineTextAlignment(.center)
+                        Text(m).appFont(12).foregroundColor(spOK ? accent : .orange).multilineTextAlignment(.center)
                     }
                     if !game.isDaily {
                         PrimaryButton(title: game.nextTitle, icon: "forward.end.fill") { game.nextRound() }
@@ -345,13 +346,13 @@ struct ResultCard: View {
             Task { await addToSpotify(s) }
         } label: {
             HStack {
-                if spBusy { ProgressView().tint(.black) }
+                if spBusy { ProgressView().tint(.white) }
                 Image(systemName: spOK ? "checkmark.circle.fill" : "plus.circle.fill")
                 Text(spOK ? "In \(SpotifyService.playlistName)" : "Add to \(SpotifyService.playlistName) on Spotify")
             }
             .appFont(15, .bold).frame(maxWidth: .infinity, minHeight: 46)
-            .background(green).foregroundColor(.black)
-            .clipShape(RoundedRectangle(cornerRadius: arcade ? 3 : 14, style: .continuous))
+            .foregroundColor(.white)
+            .glass(RoundedRectangle(cornerRadius: arcade ? 3 : 18, style: .continuous), tint: green, interactive: true)
         }
         .disabled(spBusy)
     }
@@ -377,28 +378,29 @@ struct ResultCard: View {
     private func tag(_ text: String, _ icon: String) -> some View {
         Label(text, systemImage: icon).appFont(12, .semibold).lineLimit(1)
             .padding(.horizontal, 10).padding(.vertical, 6)
-            .background(Color.white.opacity(0.08)).foregroundColor(.white)
-            .clipShape(Capsule())
+            .foregroundColor(.white)
+            .glass(Capsule())
     }
 }
 
 // MARK: - Summary
 
 struct SummaryCard: View {
+    @Environment(\.appAccent) private var accent
     @EnvironmentObject var game: GameModel
     @Environment(\.arcade) private var arcade
 
     var body: some View {
         VStack(spacing: 14) {
             Text("Game over").appFont(26, .heavy).foregroundColor(.white)
-            Text("\(game.score)").appFont(56, .heavy).foregroundColor(Theme.accent)
+            Text("\(game.score)").appFont(56, .heavy).foregroundColor(accent)
             Text("points · \(game.roundLog.filter { $0.won }.count)/\(game.roundLog.count) correct")
                 .appFont(14).foregroundColor(.gray)
             VStack(spacing: 6) {
                 ForEach(game.roundLog) { r in
                     HStack(spacing: 10) {
                         Image(systemName: r.won ? "checkmark.circle.fill" : "xmark.circle.fill")
-                            .foregroundColor(r.won ? Theme.accent : .red)
+                            .foregroundColor(r.won ? accent : .red)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(r.title).appFont(14, .semibold).foregroundColor(.white).lineLimit(1)
                             Text(r.artist).appFont(12).foregroundColor(.gray).lineLimit(1)
@@ -412,8 +414,8 @@ struct SummaryCard: View {
             ShareLink(item: game.summaryText) {
                 Label("Share score", systemImage: "square.and.arrow.up")
                     .appFont(16, .bold).frame(maxWidth: .infinity, minHeight: 50)
-                    .background(Color.white.opacity(0.1)).foregroundColor(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: arcade ? 3 : 14, style: .continuous))
+                    .foregroundColor(.white)
+.glass(RoundedRectangle(cornerRadius: arcade ? 3 : 18, style: .continuous), interactive: true)
             }
             PrimaryButton(title: "Play again", icon: "arrow.clockwise") { game.start() }
             PrimaryButton(title: "Back to menu", icon: "house.fill", filled: false) { game.close() }
