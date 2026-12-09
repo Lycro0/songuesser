@@ -69,7 +69,7 @@ struct HomeView: View {
                     section("Game length", footer: game.rounds == 0 ? "Play forever, no score." : "Score up to 500 points per round, fewer with later guesses and hints.") {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
-                                ForEach([0, 5, 10, 20], id: \.self) { n in
+                                ForEach([0, 5, 10, 15, 20], id: \.self) { n in
                                     Chip(title: n == 0 ? "Endless" : "\(n) rounds", selected: game.rounds == n) { game.rounds = n }
                                 }
                             }
@@ -288,6 +288,10 @@ struct SettingsView: View {
                 }
                 Section("Gameplay") {
                     Toggle("Skip remixes, live & instrumentals", isOn: $game.cleanOnly)
+                    Picker("Search suggestions shown", selection: $game.suggestionCount) {
+                        ForEach([5, 10, 15, 20], id: \.self) { Text("\($0)").tag($0) }
+                    }
+                    .pickerStyle(.segmented)
                 }
                 Section("Spotify") {
                     if spotify.isLoggedIn {

@@ -151,8 +151,9 @@ struct GameView: View {
     private var inputBar: some View {
         VStack(spacing: 8) {
             if !game.suggestions.isEmpty {
-                VStack(spacing: 0) {
-                    ForEach(game.suggestions.prefix(5)) { s in
+                ScrollView {
+                  VStack(spacing: 0) {
+                    ForEach(game.suggestions) { s in
                         Button {
                             query = ""
                             game.submit(s)
@@ -176,7 +177,9 @@ struct GameView: View {
                         .buttonStyle(.plain)
                         Divider().overlay(Color.white.opacity(0.08))
                     }
+                  }
                 }
+                .frame(maxHeight: 290)
                 .background(Color.white.opacity(0.06))
                 .clipShape(RoundedRectangle(cornerRadius: arcade ? 4 : 16, style: .continuous))
             }

@@ -25,6 +25,8 @@ final class GameModel: ObservableObject {
     // MARK: Settings (persisted)
     @Published var volume: Double { didSet { d.set(volume, forKey: "volume"); clip.volume = Float(volume) } }
     @Published var hapticsOn: Bool { didSet { d.set(hapticsOn, forKey: "haptics") } }
+    /// How many search suggestions are listed: 5, 10, 15 or 20.
+    @Published var suggestionCount: Int { didSet { d.set(suggestionCount, forKey: "suggestionCount") } }
     @Published var hintsOn: Bool { didSet { d.set(hintsOn, forKey: "hintsOn") } }
 
     // MARK: Round state
@@ -106,6 +108,7 @@ final class GameModel: ObservableObject {
         volume = d.object(forKey: "volume") as? Double ?? 0.8
         hapticsOn = d.object(forKey: "haptics") as? Bool ?? true
         hintsOn = d.object(forKey: "hintsOn") as? Bool ?? true
+        suggestionCount = d.object(forKey: "suggestionCount") as? Int ?? 10
         if let data = d.data(forKey: "stats"), let s = try? JSONDecoder().decode(Stats.self, from: data) { stats = s } else { stats = Stats() }
         dailyResult = d.string(forKey: "dailyResult")
         playedIDs = d.array(forKey: "playedIDs") as? [Int] ?? []
@@ -297,7 +300,7 @@ final class GameModel: ObservableObject {
         if isCorrect(raw, answer: answer) { submit(raw); return }
         var list = suggestions
         if list.isEmpty || lastQuery != t {
-            let fresh: [Suggestion]? = mode == .song ? try? await ITunes.songSuggestions(t) : try? await ITunes.artistSuggestions(t)
+            let fresh: [Suggestion]? = mode == .song ? try? await ITunes.songSuggestions(t, count: suggestionCount) : try? await ITunes.artistSuggestions(t, count: suggestionCount)
             if let fresh { list = fresh }
         }
         guard phase == .playing else { return }
@@ -396,14 +399,15 @@ final class GameModel: ObservableObject {
         let q = query.trimmingCharacters(in: .whitespaces)
         guard q.count >= 2 else { suggestions = []; return }
         let m = mode
+        let n = suggestionCount
         lastQuery = q
         searchTask = Task {
             try? await Task.sleep(nanoseconds: 200_000_000)
             if Task.isCancelled { return }
             var result: [Suggestion] = []
             do {
-                if m == .song { result = try await ITunes.songSuggestions(q) }
-                else { result = try await ITunes.artistSuggestions(q) }
+                if m == .song { result = try await ITunes.songSuggestions(q, count: n) }
+                else { result = try await ITunes.artistSuggestions(q, count: n) }
             } catch { return }
             if Task.isCancelled { return }
             suggestions = result

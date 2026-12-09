@@ -99,21 +99,21 @@ enum ITunes {
         return build(r.filter { $0.wrapperType == "track" }, requirePreview: true)
     }
 
-    static func songSuggestions(_ q: String) async throws -> [Suggestion] {
-        let songs = try await songs(term: q, limit: 30, requirePreview: false)
-        return songs.prefix(6).map {
+    static func songSuggestions(_ q: String, count: Int = 5) async throws -> [Suggestion] {
+        let songs = try await songs(term: q, limit: 60, requirePreview: false)
+        return songs.prefix(count).map {
             Suggestion(id: "s\($0.id)", primary: $0.title,
                        secondary: [$0.artist, $0.year.map(String.init)].compactMap { $0 }.joined(separator: " · "),
                        art: $0.thumbURL, song: $0, artistName: $0.artist)
         }
     }
 
-    static func artistSuggestions(_ q: String) async throws -> [Suggestion] {
+    static func artistSuggestions(_ q: String, count: Int = 5) async throws -> [Suggestion] {
         let tracks = try await fetch([
             URLQueryItem(name: "term", value: q),
             URLQueryItem(name: "media", value: "music"),
             URLQueryItem(name: "entity", value: "musicArtist"),
-            URLQueryItem(name: "limit", value: "12")
+            URLQueryItem(name: "limit", value: "30")
         ])
         var seen = Set<String>()
         var out: [Suggestion] = []
@@ -122,7 +122,7 @@ enum ITunes {
             out.append(Suggestion(id: "a\(name)", primary: name, secondary: t.primaryGenreName ?? "Artist",
                                   art: nil, song: nil, artistName: name))
         }
-        return Array(out.prefix(6))
+        return Array(out.prefix(count))
     }
 }
 
