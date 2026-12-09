@@ -309,6 +309,7 @@ struct SettingsView: View {
                     }
                 }
                 Section("Data") {
+                    Button("Reset song history (\(game.historyCount) heard)") { game.resetHistory() }
                     Button("Reset stats", role: .destructive) { confirmReset = true }
                 }
                 Section("About") {

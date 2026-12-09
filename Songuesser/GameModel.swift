@@ -55,6 +55,11 @@ final class GameModel: ObservableObject {
 
     private var searchTask: Task<Void, Never>?
     private var lastQuery = ""
+    private var playedIDs: [Int] = []
+    private var carryNotice: String?
+    private var artistIDs: [String: Int] = [:]
+    private var albumIDs: [Int: [Int]] = [:]
+    private var trackCache: [Int: [Song]] = [:]
     private var flashTask: Task<Void, Never>?
     private var toastTask: Task<Void, Never>?
 
@@ -103,6 +108,7 @@ final class GameModel: ObservableObject {
         hintsOn = d.object(forKey: "hintsOn") as? Bool ?? true
         if let data = d.data(forKey: "stats"), let s = try? JSONDecoder().decode(Stats.self, from: data) { stats = s } else { stats = Stats() }
         dailyResult = d.string(forKey: "dailyResult")
+        playedIDs = d.array(forKey: "playedIDs") as? [Int] ?? []
         clip.volume = Float(volume)
     }
 
@@ -146,7 +152,7 @@ final class GameModel: ObservableObject {
     func newRound() async {
         clip.stop()
         phase = .loading; stage = 0; guesses = []; suggestions = []; song = nil
-        hintLevel = 0; artistImage = nil; notice = nil; toast = nil
+        hintLevel = 0; artistImage = nil; notice = carryNotice; carryNotice = nil; toast = nil
         withAnimation(.easeInOut(duration: 0.4)) { themeColor = nil }
         steps = profile.steps
 
@@ -157,40 +163,98 @@ final class GameModel: ObservableObject {
         var rng = SplitMix(seed: isDaily ? UInt64(dayNumber) : UInt64.random(in: 1...UInt64.max))
         func rand(_ n: Int) -> Int { Int(rng.next() % UInt64(n)) }
         let pool = g.id == "custom" ? g.artists : g.pool(fraction: diff.fraction)
+        // Custom artists and the hardest levels draw from the artist's whole catalog, every album and single.
+        let fullCatalog = !isDaily && (usingCustomArtists || diff == .expert || diff == .impossible)
+        let played: Set<Int> = isDaily ? [] : Set(playedIDs)
+        var reachedAPI = false
 
-        for attempt in 0..<10 {
-            if attempt == 7 && activeEra != .all {
+        for attempt in 0..<12 {
+            if attempt == 8 && activeEra != .all {
                 activeEra = .all
                 notice = "No \(eraLabel) songs found for this genre, so I'm playing all years."
             }
             let artist = pool[rand(pool.count)]
+            let shortKpop = normalize(artist).count <= 5 && GenreDef.specific[0].artists.contains(artist)
+            let era = activeEra
+            let range = yearRange(for: era)
+            let clean = cleanOnly
+            let passes: (Song) -> Bool = { s in
+                guard s.previewURL != nil, !played.contains(s.id) else { return false }
+                if clean && isAltVersion(s.title) { return false }
+                if shortKpop && s.genre != "K-Pop" { return false }
+                if era != .all { guard let y = s.year, range.contains(y) else { return false } }
+                return true
+            }
             do {
-                var songs = try await ITunes.songs(term: artist, limit: diff.depth, byArtist: true)
-                // Strict: the song's artist must really be the wanted artist (no loose title matches).
-                songs = songs.filter { artistMatches($0.artist, artist) }
-                // Short K-Pop names (V, IU, CL, Rain...) collide with other artists, so also require the K-Pop genre tag.
-                if normalize(artist).count <= 5 && GenreDef.specific[0].artists.contains(artist) {
-                    songs = songs.filter { $0.genre == "K-Pop" }
-                }
-                if cleanOnly { songs = songs.filter { !isAltVersion($0.title) } }
-                if activeEra != .all {
-                    let range = yearRange(for: activeEra)
-                    songs = songs.filter { s in s.year.map { range.contains($0) } ?? false }
-                }
-                songs.sort { $0.id < $1.id }
-                guard !songs.isEmpty else { continue }
-                let pick = songs[rand(songs.count)]
-                guard let url = pick.previewURL else { continue }
-                try await clip.load(url: url)
-                song = pick
-                phase = .playing
-                playClip()
-                Task { artistImage = await Deezer.artistImage(pick.artist) }
-                return
+                let pick = try await choose(artist: artist, full: fullCatalog, depth: diff.depth, passes: passes, rand: rand)
+                reachedAPI = true
+                if let pick { try await begin(pick); return }
             } catch { continue }
+        }
+        // Everything in this pool has been played already: start over instead of repeating at random.
+        if reachedAPI && !playedIDs.isEmpty && !isDaily {
+            resetHistory()
+            carryNotice = "You've heard every song in this pool, so the song history was reset."
+            await newRound()
+            return
         }
         phase = .error("Couldn't load a song. Check your connection and try again.")
     }
+
+    private func choose(artist: String, full: Bool, depth: Int, passes: (Song) -> Bool, rand: (Int) -> Int) async throws -> Song? {
+        if full { return try await catalogPick(artist: artist, accept: passes, rand: rand) }
+        var songs = try await ITunes.songs(term: artist, limit: depth, byArtist: true)
+        songs = songs.filter { artistMatches($0.artist, artist) && passes($0) }
+        songs.sort { $0.id < $1.id }
+        return songs.isEmpty ? nil : songs[rand(songs.count)]
+    }
+
+    /// Walks the artist's albums in random order (a few lookups per round, cached) until it finds an unplayed song.
+    private func catalogPick(artist: String, accept: (Song) -> Bool, rand: (Int) -> Int) async throws -> Song? {
+        let aid: Int
+        if let cached = artistIDs[artist] { aid = cached }
+        else if let found = try await ITunes.artistID(artist) { artistIDs[artist] = found; aid = found }
+        else { return nil }
+        let albums: [Int]
+        if let cached = albumIDs[aid] { albums = cached }
+        else { albums = try await ITunes.albums(of: aid); albumIDs[aid] = albums }
+        guard !albums.isEmpty else { return nil }
+
+        var order = albums
+        for i in stride(from: order.count - 1, to: 0, by: -1) { order.swapAt(i, rand(i + 1)) }
+        var fetched = 0
+        for c in order {
+            if trackCache[c] == nil {
+                if fetched >= 6 { continue }
+                trackCache[c] = (try? await ITunes.albumSongs(c)) ?? []
+                fetched += 1
+            }
+            let ok = (trackCache[c] ?? []).filter { artistMatches($0.artist, artist) && accept($0) }
+            if !ok.isEmpty { return ok[rand(ok.count)] }
+        }
+        return nil
+    }
+
+    private func begin(_ pick: Song) async throws {
+        guard let url = pick.previewURL else { throw URLError(.badURL) }
+        try await clip.load(url: url)
+        song = pick
+        phase = .playing
+        if !isDaily {
+            playedIDs.append(pick.id)
+            if playedIDs.count > 5000 { playedIDs.removeFirst(playedIDs.count - 5000) }
+            d.set(playedIDs, forKey: "playedIDs")
+        }
+        playClip()
+        Task { artistImage = await Deezer.artistImage(pick.artist) }
+    }
+
+    func resetHistory() {
+        playedIDs = []
+        d.removeObject(forKey: "playedIDs")
+    }
+
+    var historyCount: Int { playedIDs.count }
 
     func playClip() {
         guard song != nil else { return }
