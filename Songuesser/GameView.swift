@@ -73,7 +73,9 @@ struct GameView: View {
                 }
             }
             .appFont(14, .bold)
-            .frame(width: 60, alignment: .trailing)
+            .lineLimit(1)
+            .minimumScaleFactor(0.4)
+            .frame(width: 80, alignment: .trailing)
         }
     }
 
