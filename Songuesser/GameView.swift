@@ -252,7 +252,11 @@ struct PlayButton: View {
 
 struct ResultCard: View {
     @EnvironmentObject var game: GameModel
+    @EnvironmentObject var spotify: SpotifyService
     @Environment(\.arcade) private var arcade
+    @State private var spBusy = false
+    @State private var spOK = false
+    @State private var spMsg: String?
 
     var body: some View {
         if let s = game.song {
@@ -306,6 +310,10 @@ struct ResultCard: View {
                                 .clipShape(RoundedRectangle(cornerRadius: arcade ? 3 : 14, style: .continuous))
                         }
                     }
+                    spotifyButton(s)
+                    if let m = spMsg {
+                        Text(m).appFont(12).foregroundColor(spOK ? Theme.accent : .orange).multilineTextAlignment(.center)
+                    }
                     if !game.isDaily {
                         PrimaryButton(title: "Next song", icon: "forward.end.fill") { Task { await game.newRound() } }
                     } else {
@@ -314,6 +322,41 @@ struct ResultCard: View {
                 }
             }
         }
+    }
+
+    private func spotifyButton(_ s: Song) -> some View {
+        let green = Color(red: 0.11, green: 0.73, blue: 0.33)
+        return Button {
+            Task { await addToSpotify(s) }
+        } label: {
+            HStack {
+                if spBusy { ProgressView().tint(.black) }
+                Image(systemName: spOK ? "checkmark.circle.fill" : "plus.circle.fill")
+                Text(spOK ? "In \(SpotifyService.playlistName)" : "Add to \(SpotifyService.playlistName) on Spotify")
+            }
+            .appFont(15, .bold).frame(maxWidth: .infinity, minHeight: 46)
+            .background(green).foregroundColor(.black)
+            .clipShape(RoundedRectangle(cornerRadius: arcade ? 3 : 14, style: .continuous))
+        }
+        .disabled(spBusy)
+    }
+
+    private func addToSpotify(_ s: Song) async {
+        spMsg = nil
+        if !spotify.isLoggedIn {
+            if spotify.clientID.trimmingCharacters(in: .whitespaces).isEmpty {
+                spOK = false; spMsg = "Add your Spotify Client ID in Settings first."; return
+            }
+            spBusy = true
+            await spotify.login()
+            spBusy = false
+            if !spotify.isLoggedIn { spOK = false; spMsg = spotify.status; return }
+        }
+        spBusy = true
+        let r = await spotify.addToPlaylist(title: s.title, artist: s.artist)
+        spBusy = false
+        spOK = r.ok; spMsg = r.message
+        if r.ok { Haptics.success() } else { Haptics.error() }
     }
 
     private func tag(_ text: String, _ icon: String) -> some View {

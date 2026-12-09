@@ -8,6 +8,7 @@ struct SonguesserApp: App {
         WindowGroup {
             ContentView()
                 .environmentObject(game)
+                .environmentObject(SpotifyService.shared)
                 .preferredColorScheme(.dark)
         }
     }

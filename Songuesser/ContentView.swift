@@ -18,6 +18,7 @@ struct ContentView: View {
         .fullScreenCover(isPresented: $game.inGame) {
             GameView()
                 .environmentObject(game)
+                .environmentObject(SpotifyService.shared)
                 .environment(\.arcade, style == "Arcade")
                 .preferredColorScheme(.dark)
         }
@@ -28,6 +29,7 @@ struct ContentView: View {
 
 struct HomeView: View {
     @EnvironmentObject var game: GameModel
+    @EnvironmentObject var spotify: SpotifyService
     @Environment(\.arcade) private var arcade
 
     private let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
@@ -41,8 +43,13 @@ struct HomeView: View {
                     dailyCard
                     section("Genre") {
                         LazyVGrid(columns: columns, spacing: 10) {
-                            ForEach(GenreDef.all) { g in genreTile(g) }
+                            ForEach(game.availableGenres) { g in genreTile(g) }
                         }
+                    }
+                    section("Only these artists", footer: game.customArtists.isEmpty
+                            ? "Optional. Search and add artists to play just their songs."
+                            : "Playing only these artists. This overrides the genre until you clear them.") {
+                        ArtistPicker()
                     }
                     section("Era") {
                         chipRow(Era.allCases, selected: game.era) { game.era = $0 }
@@ -130,7 +137,7 @@ struct HomeView: View {
     }
 
     private func genreTile(_ g: GenreDef) -> some View {
-        let on = game.genreID == g.id
+        let on = game.genreID == g.id && !game.usingCustomArtists
         return Button { Haptics.tap(); game.genreID = g.id } label: {
             HStack(spacing: 10) {
                 Image(systemName: g.symbol)
@@ -211,6 +218,7 @@ struct StatsView: View {
 
 struct SettingsView: View {
     @EnvironmentObject var game: GameModel
+    @EnvironmentObject var spotify: SpotifyService
     @AppStorage("style") private var style = "Simple"
     @State private var confirmReset = false
 
@@ -233,6 +241,25 @@ struct SettingsView: View {
                     Toggle("Haptics", isOn: $game.hapticsOn)
                     Toggle("Hints button", isOn: $game.hintsOn)
                 }
+                Section("Spotify") {
+                    if spotify.isLoggedIn {
+                        LabeledContent("Signed in as", value: spotify.displayName ?? "…")
+                        Button("Refresh my top artists") { Task { await spotify.loadTopArtists() } }
+                        Button("Log out", role: .destructive) { spotify.logout() }
+                    } else {
+                        TextField("Spotify Client ID", text: $spotify.clientID)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        Button { Task { await spotify.login() } } label: {
+                            HStack { Image(systemName: "person.crop.circle.badge.checkmark"); Text(spotify.busy ? "Opening Spotify…" : "Log in with Spotify") }
+                        }
+                        .disabled(spotify.busy)
+                    }
+                    if let st = spotify.status { Text(st).font(.footnote).foregroundColor(.secondary) }
+                    DisclosureGroup("Setup help") {
+                        Text("1. Go to developer.spotify.com/dashboard and create an app (choose Web API).\n2. Add this Redirect URI exactly: \(SpotifyService.redirectURI)\n3. Add your Spotify account under User Management.\n4. Copy the app's Client ID into the box above, then log in.\n\nOnce logged in, a \"Your Spotify\" genre appears using your top artists, and finished rounds get an Add to Song Guessr playlist button.")
+                            .font(.footnote).foregroundColor(.secondary)
+                    }
+                }
                 Section("Data") {
                     Button("Reset stats", role: .destructive) { confirmReset = true }
                 }
@@ -248,6 +275,92 @@ struct SettingsView: View {
             .confirmationDialog("Reset all stats?", isPresented: $confirmReset, titleVisibility: .visible) {
                 Button("Reset", role: .destructive) { game.resetStats() }
             }
+        }
+    }
+}
+
+// MARK: - Artist picker
+
+struct ArtistPicker: View {
+    @EnvironmentObject var game: GameModel
+    @Environment(\.arcade) private var arcade
+    @State private var query = ""
+    @State private var results: [Suggestion] = []
+    @State private var task: Task<Void, Never>?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundColor(.gray)
+                TextField("Search artists to add…", text: $query)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.done)
+                    .onSubmit { if let r = results.first { add(r) } }
+                if !query.isEmpty {
+                    Button { query = ""; results = [] } label: { Image(systemName: "xmark.circle.fill").foregroundColor(.gray) }
+                }
+            }
+            .padding(12)
+            .background(Color.white.opacity(0.08))
+            .clipShape(RoundedRectangle(cornerRadius: arcade ? 4 : 12, style: .continuous))
+            .onChange(of: query) { search($0) }
+
+            if !results.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(results) { r in
+                        Button { add(r) } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(r.primary).appFont(15, .semibold).foregroundColor(.white)
+                                    Text(r.secondary).appFont(12).foregroundColor(.gray)
+                                }
+                                Spacer()
+                                Image(systemName: "plus.circle.fill").foregroundColor(Theme.accent)
+                            }
+                            .padding(.horizontal, 12).padding(.vertical, 8)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        Divider().overlay(Color.white.opacity(0.08))
+                    }
+                }
+                .card(0)
+            }
+
+            if !game.customArtists.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(game.customArtists, id: \.self) { a in
+                            HStack(spacing: 6) {
+                                Text(a).appFont(14, .semibold)
+                                Button { game.removeCustomArtist(a) } label: { Image(systemName: "xmark.circle.fill") }
+                            }
+                            .padding(.horizontal, 12).padding(.vertical, 8)
+                            .background(Theme.accent).foregroundColor(.black)
+                            .clipShape(RoundedRectangle(cornerRadius: arcade ? 3 : 20, style: .continuous))
+                        }
+                    }
+                }
+                Button("Clear all artists") { game.customArtists = [] }
+                    .appFont(13, .semibold).foregroundColor(.red)
+            }
+        }
+    }
+
+    private func add(_ r: Suggestion) {
+        game.addCustomArtist(r.primary)
+        query = ""; results = []
+    }
+
+    private func search(_ q: String) {
+        task?.cancel()
+        let t = q.trimmingCharacters(in: .whitespaces)
+        guard t.count >= 2 else { results = []; return }
+        task = Task {
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            if Task.isCancelled { return }
+            if let r = try? await ITunes.artistSuggestions(t), !Task.isCancelled { results = r }
         }
     }
 }

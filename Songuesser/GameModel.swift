@@ -14,6 +14,8 @@ final class GameModel: ObservableObject {
     @Published var difficulty: Difficulty { didSet { d.set(difficulty.rawValue, forKey: "difficulty") } }
     @Published var mode: GuessMode { didSet { d.set(mode.rawValue, forKey: "mode") } }
     @Published var profile: ClipProfile { didSet { d.set(profile.rawValue, forKey: "profile") } }
+    /// When not empty, only these artists are played (overrides the genre).
+    @Published var customArtists: [String] { didSet { d.set(customArtists, forKey: "customArtists") } }
 
     // MARK: Settings (persisted)
     @Published var volume: Double { didSet { d.set(volume, forKey: "volume"); clip.volume = Float(volume) } }
@@ -42,7 +44,29 @@ final class GameModel: ObservableObject {
     private var toastTask: Task<Void, Never>?
 
     var finished: Bool { phase == .won || phase == .lost }
-    var genre: GenreDef { GenreDef.find(genreID) }
+    var spotifyGenre: GenreDef? {
+        let a = SpotifyService.shared.topArtists
+        guard !a.isEmpty else { return nil }
+        return GenreDef(id: "spotify", name: "Your Spotify", symbol: "person.crop.circle.fill",
+                        color: Color(red: 0.11, green: 0.73, blue: 0.33), artists: a)
+    }
+    var availableGenres: [GenreDef] { GenreDef.all + (spotifyGenre.map { [$0] } ?? []) }
+    var usingCustomArtists: Bool { !isDaily && !customArtists.isEmpty }
+    var genre: GenreDef {
+        if usingCustomArtists {
+            return GenreDef(id: "custom", name: customArtists.count == 1 ? customArtists[0] : "Custom artists",
+                            symbol: "person.2.fill", color: Theme.accent, artists: customArtists)
+        }
+        if genreID == "spotify", let s = spotifyGenre { return s }
+        return GenreDef.find(genreID)
+    }
+
+    func addCustomArtist(_ name: String) {
+        guard !customArtists.contains(where: { normalize($0) == normalize(name) }) else { return }
+        customArtists.append(name)
+        Haptics.tap()
+    }
+    func removeCustomArtist(_ name: String) { customArtists.removeAll { $0 == name } }
     var dayNumber: Int { Int(Date().timeIntervalSince1970 / 86400) }
 
     var dailyDone: Bool { dailyResult?.hasPrefix("\(dayNumber):") == true }
@@ -54,6 +78,7 @@ final class GameModel: ObservableObject {
         difficulty = Difficulty(rawValue: d.string(forKey: "difficulty") ?? "") ?? .easy
         mode = GuessMode(rawValue: d.string(forKey: "mode") ?? "") ?? .song
         profile = ClipProfile(rawValue: d.string(forKey: "profile") ?? "") ?? .fast
+        customArtists = d.stringArray(forKey: "customArtists") ?? []
         volume = d.object(forKey: "volume") as? Double ?? 0.8
         hapticsOn = d.object(forKey: "haptics") as? Bool ?? true
         hintsOn = d.object(forKey: "hintsOn") as? Bool ?? true
@@ -88,7 +113,7 @@ final class GameModel: ObservableObject {
         var activeEra = wantedEra
         var rng = SplitMix(seed: isDaily ? UInt64(dayNumber) : UInt64.random(in: 1...UInt64.max))
         func rand(_ n: Int) -> Int { Int(rng.next() % UInt64(n)) }
-        let pool = g.pool(fraction: diff.fraction)
+        let pool = g.id == "custom" ? g.artists : g.pool(fraction: diff.fraction)
 
         for attempt in 0..<10 {
             if attempt == 7 && activeEra != .all {
@@ -240,12 +265,26 @@ final class GameModel: ObservableObject {
 
     var hintTexts: [String] {
         guard let s = song else { return [] }
+        let words = s.title.split(separator: " ").count
+        // If the genre or artist is already narrowed down, a genre hint tells you nothing, so give something else.
+        let genreKnown = !isDaily && (genreID != "everything" || usingCustomArtists)
+        let singleArtist = usingCustomArtists && customArtists.count == 1
         var out: [String] = []
         if hintLevel >= 1 { out.append(s.year.map { "Released in \($0)" } ?? "Year unknown") }
-        if hintLevel >= 2 { out.append("Genre: \(s.genre ?? "Unknown")") }
+        if hintLevel >= 2 {
+            if !genreKnown {
+                out.append("Genre: \(s.genre ?? "Unknown")")
+            } else if let album = s.album, normalize(album) != normalize(s.title), mode == .song || !singleArtist {
+                out.append("Album: \(album)")
+            } else {
+                out.append("The title has \(words) \(words == 1 ? "word" : "words")")
+            }
+        }
         if hintLevel >= 3 {
-            if mode == .song { out.append("Artist starts with “\(s.artist.prefix(1).uppercased())”") }
-            else { out.append("Title starts with “\(s.title.prefix(1).uppercased())”") }
+            let letter = s.title.prefix(1).uppercased()
+            if mode == .artist { out.append("Title starts with “\(letter)”") }
+            else if singleArtist { out.append("Title starts with “\(letter)” and has \(words) \(words == 1 ? "word" : "words")") }
+            else { out.append("Artist starts with “\(s.artist.prefix(1).uppercased())”") }
         }
         return out
     }
