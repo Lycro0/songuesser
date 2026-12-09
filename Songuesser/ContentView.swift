@@ -387,12 +387,44 @@ struct ChallengeJoin: View {
     @Environment(\.arcade) private var arcade
     @State private var code = ""
     @State private var bad = false
+    @State private var lobby: String?
+    @State private var noLobby = false
+
+    private func start() {
+        lobby = game.newLobbyLink()
+        noLobby = lobby == nil
+        if lobby != nil { Haptics.success() }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("JOIN A CHALLENGE").tracking(1).appFont(12, .bold).foregroundColor(game.textColor.opacity(0.6))
+            Text("LOBBIES").tracking(1).appFont(12, .bold).foregroundColor(game.textColor.opacity(0.6))
+            if let link = lobby {
+                HStack(spacing: 8) {
+                    Text(link.replacingOccurrences(of: "https://", with: "")).appFont(14, .semibold)
+                        .foregroundColor(game.textColor).lineLimit(1).minimumScaleFactor(0.6)
+                    Spacer(minLength: 4)
+                    ShareLink(item: "Join my Songuesser lobby 🎵 \(link)") { Image(systemName: "square.and.arrow.up") }
+                    Button { UIPasteboard.general.string = link; Haptics.tap() } label: { Image(systemName: "doc.on.doc") }
+                    Button("Play") { _ = game.joinChallenge(link); lobby = nil }.appFont(15, .bold)
+                }
+                .foregroundColor(game.textColor)
+                .padding(12)
+                .glass(RoundedRectangle(cornerRadius: arcade ? 4 : 16, style: .continuous))
+                Text("Share the link. Anyone can open it in a browser or paste it below, and you all get the same songs.")
+                    .appFont(12).foregroundColor(game.textColor.opacity(0.6))
+            } else {
+                Button { start() } label: {
+                    Label("Start a lobby", systemImage: "person.3.fill")
+                        .appFont(15, .bold).frame(maxWidth: .infinity, minHeight: 46)
+                        .foregroundColor(game.textColor)
+                        .glass(RoundedRectangle(cornerRadius: arcade ? 3 : 16, style: .continuous), interactive: true)
+                }
+                .buttonStyle(.plain)
+                if noLobby { Text("Lobbies need a preset genre and era (not custom artists or a custom year range).").appFont(12).foregroundColor(.orange) }
+            }
             HStack(spacing: 8) {
-                TextField("Paste a code or lycro.net link", text: $code)
+                TextField("Paste a lobby link or code", text: $code)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .submitLabel(.go).onSubmit(go)
                 Button("Play", action: go)
@@ -402,7 +434,7 @@ struct ChallengeJoin: View {
             .padding(12)
             .glass(RoundedRectangle(cornerRadius: arcade ? 4 : 16, style: .continuous))
             if bad { Text("That doesn't look like a Songuesser challenge code.").appFont(12).foregroundColor(.orange) }
-            else { Text("Friends get the same songs when they use the same code.").appFont(12).foregroundColor(game.textColor.opacity(0.6)) }
+            else { Text("Paste a lobby link here to join it.").appFont(12).foregroundColor(game.textColor.opacity(0.6)) }
         }
     }
 

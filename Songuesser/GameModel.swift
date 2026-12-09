@@ -456,12 +456,18 @@ final class GameModel: ObservableObject {
                              artists: customArtists)
     }
 
+    /// A link anyone can open in a browser or paste into "Join a lobby" in the app.
     var challengeText: String {
-        let result = phase == .won ? "I got it in \(guesses.count + 1)" : "I missed it"
-        if let c = shortCode {
-            return "Songuesser challenge! \(result) 🎵\nPlay in your browser: \(ShortCode.baseURL)\(c)\nOr in the app: Play → Join a challenge → paste \(c)"
-        }
-        return "Songuesser challenge! \(result) 🎵\nOpen Songuesser → Play → Join a challenge, and paste this code:\n\(challengeCode)"
+        if let c = shortCode { return "Join my Songuesser lobby 🎵 \(ShortCode.baseURL)\(c)" }
+        return "Join my Songuesser challenge 🎵 \(challengeCode)"
+    }
+
+    /// A fresh lobby with the current settings. nil if they can't be put in a short code.
+    func newLobbyLink() -> String? {
+        guard !usingCustomArtists, era != .custom,
+              let c = ShortCode.encode(seed: UInt64.random(in: 0...ShortCode.seedMax), genre: genreID, era: era, difficulty: difficulty,
+                                       profile: profile, rounds: rounds == 0 ? 10 : rounds) else { return nil }
+        return ShortCode.baseURL + c
     }
 
     /// Applies a pasted challenge code and starts that game. Returns false if the code isn't valid.
