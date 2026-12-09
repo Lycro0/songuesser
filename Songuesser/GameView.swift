@@ -23,10 +23,15 @@ struct GameView: View {
                     }
                     .padding(.horizontal, 18).padding(.vertical, 12)
                 }
+                .modifier(Shake(animatableData: CGFloat(game.shake)))
+                .animation(.linear(duration: 0.4), value: game.shake)
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if game.phase == .playing { inputBar }
+        }
+        .overlay {
+            if let f = game.flash { FlashView(good: f.good).id(f.id) }
         }
         .overlay(alignment: .top) {
             if let t = game.toast {
@@ -124,6 +129,8 @@ struct GameView: View {
                     Spacer()
                 }
                 .card(10)
+                .overlay(RoundedRectangle(cornerRadius: arcade ? 4 : 20, style: .continuous)
+                    .stroke(g.skipped ? Color.clear : Color.red.opacity(0.75), lineWidth: 1.5))
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
@@ -420,5 +427,35 @@ struct SummaryCard: View {
             PrimaryButton(title: "Play again", icon: "arrow.clockwise") { game.start() }
             PrimaryButton(title: "Back to menu", icon: "house.fill", filled: false) { game.close() }
         }
+    }
+}
+
+// MARK: - Feedback effects
+
+struct FlashView: View {
+    let good: Bool
+    @State private var pop = false
+
+    var body: some View {
+        let color: Color = good ? .green : .red
+        ZStack {
+            color.opacity(0.30).ignoresSafeArea()
+            Image(systemName: good ? "checkmark.circle.fill" : "xmark.circle.fill")
+                .font(.system(size: 130))
+                .foregroundStyle(.white)
+                .shadow(color: color.opacity(0.9), radius: 30)
+                .scaleEffect(pop ? 1 : 0.3)
+                .opacity(pop ? 1 : 0)
+        }
+        .allowsHitTesting(false)
+        .transition(.opacity)
+        .onAppear { withAnimation(.spring(response: 0.4, dampingFraction: 0.55)) { pop = true } }
+    }
+}
+
+struct Shake: GeometryEffect {
+    var animatableData: CGFloat
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        ProjectionTransform(CGAffineTransform(translationX: 12 * sin(animatableData * .pi * 4), y: 0))
     }
 }

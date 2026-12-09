@@ -204,10 +204,36 @@ struct StatsView: View {
                         }
                     }
                     .card()
+                    rankings
                 }
                 .padding(.horizontal, 18).padding(.bottom, 30)
             }
         }
+    }
+
+    @ViewBuilder private var rankings: some View {
+        let s = game.stats
+        rankCard("Artists you know best", "checkmark.seal.fill", Theme.accent, Stats.top(s.artistWins))
+        rankCard("Artists that beat you", "xmark.seal.fill", .red, Stats.top(s.artistLosses))
+        rankCard("Songs you nail", "music.note", Theme.accent, Stats.top(s.songWins))
+        rankCard("Songs that stump you", "music.note", .red, Stats.top(s.songLosses))
+    }
+
+    private func rankCard(_ title: String, _ icon: String, _ color: Color, _ rows: [(name: String, count: Int)]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(title, systemImage: icon).appFont(14, .bold).foregroundColor(color)
+            if rows.isEmpty { Text("Nothing yet").appFont(13).foregroundColor(.gray) }
+            ForEach(Array(rows.enumerated()), id: \.offset) { item in
+                HStack(spacing: 8) {
+                    Text("\(item.offset + 1)").appFont(13, .bold).foregroundColor(.gray).frame(width: 18)
+                    Text(item.element.name).appFont(14, .semibold).foregroundColor(.white).lineLimit(1)
+                    Spacer()
+                    Text("×\(item.element.count)").appFont(14, .bold).foregroundColor(color)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
     }
 
     private func clipLabel(_ i: Int) -> String {

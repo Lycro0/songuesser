@@ -45,6 +45,8 @@ final class GameModel: ObservableObject {
     @Published var roundLog: [RoundLog] = []
     @Published var showSummary = false
     @Published var themeColor: Color?
+    @Published var flash: Flash?
+    @Published var shake = 0
     @Published var steps: [Double] = ClipProfile.fast.steps
 
     // MARK: Stats / daily
@@ -53,6 +55,7 @@ final class GameModel: ObservableObject {
 
     private var searchTask: Task<Void, Never>?
     private var lastQuery = ""
+    private var flashTask: Task<Void, Never>?
     private var toastTask: Task<Void, Never>?
 
     var finished: Bool { phase == .won || phase == .lost }
@@ -208,10 +211,13 @@ final class GameModel: ObservableObject {
         suggestions = []
         if isCorrect(s, answer: answer) {
             showToast("Correct! 🎉", good: true)
+            triggerFlash(good: true)
             finish(won: true)
         } else {
             guesses.append(Guess(text: s.secondary.isEmpty ? s.primary : "\(s.primary) – \(s.secondary.components(separatedBy: " · ").first ?? "")", skipped: false))
             showToast("Not quite", good: false)
+            triggerFlash(good: false)
+            shake += 1
             Haptics.error()
             advance()
         }
@@ -274,6 +280,16 @@ final class GameModel: ObservableObject {
                 stats.dist[min(stage, 4)] += 1
             } else {
                 stats.streak = 0
+            }
+            if let s = song {
+                let songKey = "\(s.title) · \(s.artist)"
+                if won {
+                    stats.artistWins[s.artist, default: 0] += 1
+                    stats.songWins[songKey, default: 0] += 1
+                } else {
+                    stats.artistLosses[s.artist, default: 0] += 1
+                    stats.songLosses[songKey, default: 0] += 1
+                }
             }
             if let data = try? JSONEncoder().encode(stats) { d.set(data, forKey: "stats") }
         }
@@ -375,6 +391,17 @@ final class GameModel: ObservableObject {
         let label = isDaily ? "Daily #\(dayNumber)" : "\(genre.name) · \(eraLabel) · \(difficulty.rawValue)"
         let hints = hintLevel > 0 ? " (💡\(hintLevel))" : ""
         return "Songuesser \(label)\n\(row)\(hints)\nBeat me: https://github.com/Lycro0/songuesser"
+    }
+
+    private func triggerFlash(good: Bool) {
+        let f = Flash(good: good)
+        withAnimation(.easeOut(duration: 0.15)) { flash = f }
+        flashTask?.cancel()
+        flashTask = Task {
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            if Task.isCancelled { return }
+            withAnimation(.easeOut(duration: 0.35)) { if flash == f { flash = nil } }
+        }
     }
 
     private func showToast(_ text: String, good: Bool) {

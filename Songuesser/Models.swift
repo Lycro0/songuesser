@@ -34,14 +34,43 @@ struct Toast: Equatable {
     let good: Bool
 }
 
+struct Flash: Equatable {
+    let id = UUID()
+    let good: Bool
+}
+
 struct Stats: Codable {
     var played = 0
     var won = 0
     var streak = 0
     var bestStreak = 0
     var dist = [0, 0, 0, 0, 0]
+    var artistWins: [String: Int] = [:]
+    var artistLosses: [String: Int] = [:]
+    var songWins: [String: Int] = [:]
+    var songLosses: [String: Int] = [:]
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        played = try c.decodeIfPresent(Int.self, forKey: .played) ?? 0
+        won = try c.decodeIfPresent(Int.self, forKey: .won) ?? 0
+        streak = try c.decodeIfPresent(Int.self, forKey: .streak) ?? 0
+        bestStreak = try c.decodeIfPresent(Int.self, forKey: .bestStreak) ?? 0
+        dist = try c.decodeIfPresent([Int].self, forKey: .dist) ?? [0, 0, 0, 0, 0]
+        artistWins = try c.decodeIfPresent([String: Int].self, forKey: .artistWins) ?? [:]
+        artistLosses = try c.decodeIfPresent([String: Int].self, forKey: .artistLosses) ?? [:]
+        songWins = try c.decodeIfPresent([String: Int].self, forKey: .songWins) ?? [:]
+        songLosses = try c.decodeIfPresent([String: Int].self, forKey: .songLosses) ?? [:]
+    }
 
     var winRate: Int { played == 0 ? 0 : Int((Double(won) / Double(played) * 100).rounded()) }
+
+    static func top(_ d: [String: Int], _ n: Int = 3) -> [(name: String, count: Int)] {
+        d.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
+            .prefix(n).map { (name: $0.key, count: $0.value) }
+    }
 }
 
 struct SplitMix {
