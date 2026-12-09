@@ -6,9 +6,10 @@ struct ContentView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
+        TimelineView(.periodic(from: .now, by: 3)) { ctx in
             // Cover colour wins on the result screen, otherwise the accent slowly cycles through the rainbow.
             let accent = game.themeColor ?? ((reduceMotion || game.reduceEffects) ? Color(hue: 0.38, saturation: 0.72, brightness: 0.95) : Theme.shifting(at: ctx.date))
+            let drifting = game.themeColor == nil && !(reduceMotion || game.reduceEffects)
             TabView {
                 HomeView()
                     .tabItem { Label("Play", systemImage: "play.circle.fill") }
@@ -20,13 +21,14 @@ struct ContentView: View {
             .tint(accent)
             .environment(\.arcade, style == "Arcade")
             .environment(\.appAccent, accent)
-            .animation(.linear(duration: 0.25), value: ctx.date)
+            .environment(\.appDrift, drifting)
             .fullScreenCover(isPresented: $game.inGame) {
                 GameView()
                     .environmentObject(game)
                     .environmentObject(SpotifyService.shared)
                     .environment(\.arcade, style == "Arcade")
                     .environment(\.appAccent, accent)
+                    .environment(\.appDrift, drifting)
                     .preferredColorScheme(.dark)
             }
         }

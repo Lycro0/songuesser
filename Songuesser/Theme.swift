@@ -62,6 +62,7 @@ struct GlassGroup<Content: View>: View {
 // MARK: - Environment
 
 private struct ArcadeKey: EnvironmentKey { static let defaultValue = false }
+private struct DriftKey: EnvironmentKey { static let defaultValue = false }
 private struct AccentKey: EnvironmentKey { static let defaultValue = Theme.accent }
 extension EnvironmentValues {
     var arcade: Bool {
@@ -69,6 +70,10 @@ extension EnvironmentValues {
         set { self[ArcadeKey.self] = newValue }
     }
     /// The app's accent. Turns into the album cover's colour on the result screen.
+    var appDrift: Bool {
+        get { self[DriftKey.self] }
+        set { self[DriftKey.self] = newValue }
+    }
     var appAccent: Color {
         get { self[AccentKey.self] }
         set { self[AccentKey.self] = newValue }
@@ -136,8 +141,21 @@ struct CardStyle: ViewModifier {
 }
 
 struct AppBackground: View {
-    @Environment(\.appAccent) private var accent
+    @Environment(\.appAccent) private var envAccent
+    @Environment(\.appDrift) private var drift
     var body: some View {
+        if drift {
+            // The colour drift lives here, so only this one cheap view redraws, not the whole app.
+            TimelineView(.periodic(from: .now, by: 0.1)) { ctx in
+                layers(Theme.shifting(at: ctx.date))
+                    .animation(.linear(duration: 0.1), value: ctx.date)
+            }
+        } else {
+            layers(envAccent)
+        }
+    }
+
+    private func layers(_ accent: Color) -> some View {
         ZStack {
             Theme.bg
             RadialGradient(colors: [accent.opacity(0.38), .clear], center: .topTrailing, startRadius: 10, endRadius: 480)
