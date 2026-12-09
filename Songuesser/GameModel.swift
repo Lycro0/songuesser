@@ -1,143 +1,276 @@
 import Foundation
-import AVFoundation
 import SwiftUI
 
 @MainActor
 final class GameModel: ObservableObject {
-    enum Phase: Equatable { case loading, playing, won, lost, error(String) }
+    enum Phase: Equatable { case idle, loading, playing, won, lost, error(String) }
 
-    static let steps: [Double] = [0.1, 0.5, 2, 8, 15]
+    private let d = UserDefaults.standard
+    let clip = ClipPlayer()
 
-    @Published var phase: Phase = .loading
+    // MARK: Selections (persisted)
+    @Published var genreID: String { didSet { d.set(genreID, forKey: "genre") } }
+    @Published var era: Era { didSet { d.set(era.rawValue, forKey: "era") } }
+    @Published var difficulty: Difficulty { didSet { d.set(difficulty.rawValue, forKey: "difficulty") } }
+    @Published var mode: GuessMode { didSet { d.set(mode.rawValue, forKey: "mode") } }
+    @Published var profile: ClipProfile { didSet { d.set(profile.rawValue, forKey: "profile") } }
+
+    // MARK: Settings (persisted)
+    @Published var volume: Double { didSet { d.set(volume, forKey: "volume"); clip.volume = Float(volume) } }
+    @Published var hapticsOn: Bool { didSet { d.set(hapticsOn, forKey: "haptics") } }
+    @Published var hintsOn: Bool { didSet { d.set(hintsOn, forKey: "hintsOn") } }
+
+    // MARK: Round state
+    @Published var inGame = false
+    @Published var phase: Phase = .idle
     @Published var stage = 0
-    @Published var guesses: [String] = []
-    @Published var suggestions: [Song] = []
-    @Published var isPlaying = false
-    @Published var streak = 0
-    @Published var difficulty: Difficulty {
-        didSet { UserDefaults.standard.set(difficulty.rawValue, forKey: "difficulty") }
-    }
-    @Published var volume: Double {
-        didSet { player.volume = Float(volume); UserDefaults.standard.set(volume, forKey: "volume") }
-    }
+    @Published var guesses: [Guess] = []
+    @Published var suggestions: [Suggestion] = []
+    @Published var hintLevel = 0
     @Published var song: Song?
+    @Published var artistImage: URL?
+    @Published var toast: Toast?
+    @Published var notice: String?
+    @Published var isDaily = false
+    @Published var steps: [Double] = ClipProfile.fast.steps
 
-    private let player = AVPlayer()
-    private var stopTask: Task<Void, Never>?
+    // MARK: Stats / daily
+    @Published var stats: Stats
+    @Published var dailyResult: String?
+
     private var searchTask: Task<Void, Never>?
+    private var toastTask: Task<Void, Never>?
 
     var finished: Bool { phase == .won || phase == .lost }
-    var currentClip: Double { Self.steps[min(stage, Self.steps.count - 1)] }
+    var genre: GenreDef { GenreDef.find(genreID) }
+    var dayNumber: Int { Int(Date().timeIntervalSince1970 / 86400) }
+
+    var dailyDone: Bool { dailyResult?.hasPrefix("\(dayNumber):") == true }
 
     init() {
-        difficulty = Difficulty(rawValue: UserDefaults.standard.string(forKey: "difficulty") ?? "") ?? .easy
-        let v = UserDefaults.standard.object(forKey: "volume") as? Double ?? 0.8
-        volume = v
-        player.volume = Float(v)
-        try? AVAudioSession.sharedInstance().setCategory(.playback)
-        try? AVAudioSession.sharedInstance().setActive(true)
+        let d = UserDefaults.standard
+        genreID = d.string(forKey: "genre") ?? "kpop"
+        era = Era(rawValue: d.string(forKey: "era") ?? "") ?? .all
+        difficulty = Difficulty(rawValue: d.string(forKey: "difficulty") ?? "") ?? .easy
+        mode = GuessMode(rawValue: d.string(forKey: "mode") ?? "") ?? .song
+        profile = ClipProfile(rawValue: d.string(forKey: "profile") ?? "") ?? .fast
+        volume = d.object(forKey: "volume") as? Double ?? 0.8
+        hapticsOn = d.object(forKey: "haptics") as? Bool ?? true
+        hintsOn = d.object(forKey: "hintsOn") as? Bool ?? true
+        if let data = d.data(forKey: "stats"), let s = try? JSONDecoder().decode(Stats.self, from: data) { stats = s } else { stats = Stats() }
+        dailyResult = d.string(forKey: "dailyResult")
+        clip.volume = Float(volume)
+    }
+
+    // MARK: Rounds
+
+    func start(daily: Bool = false) {
+        isDaily = daily
+        inGame = true
         Task { await newRound() }
     }
 
+    func close() {
+        clip.stop()
+        inGame = false
+        phase = .idle
+    }
+
     func newRound() async {
-        stopTask?.cancel(); player.pause(); isPlaying = false
+        clip.stop()
         phase = .loading; stage = 0; guesses = []; suggestions = []; song = nil
-        let artists = Array(kpopArtists.prefix(difficulty.artistCount))
-        for _ in 0..<6 {
+        hintLevel = 0; artistImage = nil; notice = nil; toast = nil
+        steps = profile.steps
+
+        let g = isDaily ? GenreDef.everything : genre
+        let diff: Difficulty = isDaily ? .medium : difficulty
+        let wantedEra: Era = isDaily ? .all : era
+        var activeEra = wantedEra
+        var rng = SplitMix(seed: isDaily ? UInt64(dayNumber) : UInt64.random(in: 1...UInt64.max))
+        func rand(_ n: Int) -> Int { Int(rng.next() % UInt64(n)) }
+        let pool = g.pool(fraction: diff.fraction)
+
+        for attempt in 0..<10 {
+            if attempt == 7 && activeEra != .all {
+                activeEra = .all
+                notice = "No \(wantedEra.rawValue) songs found for this genre, so I'm playing all years."
+            }
+            let artist = pool[rand(pool.count)]
             do {
-                guard let artist = artists.randomElement() else { break }
-                var songs = try await ITunes.search(artist, limit: difficulty.depth, byArtist: true)
+                var songs = try await ITunes.songs(term: artist, limit: diff.depth, byArtist: true)
                 let na = normalize(artist)
-                let matching = songs.filter { normalize($0.artist).contains(na) }
-                if !matching.isEmpty { songs = matching }
-                guard let pick = songs.randomElement() else { continue }
-                let item = AVPlayerItem(url: pick.previewURL)
-                player.replaceCurrentItem(with: item)
-                var ready = false
-                for _ in 0..<100 {
-                    if item.status == .readyToPlay { ready = true; break }
-                    if item.status == .failed { break }
-                    try await Task.sleep(nanoseconds: 100_000_000)
+                let same = songs.filter { normalize($0.artist).contains(na) }
+                if !same.isEmpty { songs = same }
+                if activeEra != .all {
+                    songs = songs.filter { s in s.year.map { activeEra.range.contains($0) } ?? false }
                 }
-                if !ready { continue }
+                songs.sort { $0.id < $1.id }
+                guard !songs.isEmpty else { continue }
+                let pick = songs[rand(songs.count)]
+                guard let url = pick.previewURL else { continue }
+                try await clip.load(url: url)
                 song = pick
                 phase = .playing
                 playClip()
+                Task { artistImage = await Deezer.artistImage(pick.artist) }
                 return
             } catch { continue }
         }
-        phase = .error("Couldn't load a song. Check your connection.")
+        phase = .error("Couldn't load a song. Check your connection and try again.")
     }
 
     func playClip() {
         guard song != nil else { return }
-        let length = finished ? 15 : currentClip
-        stopTask?.cancel()
-        player.pause()
-        stopTask = Task { [weak self] in
-            guard let self else { return }
-            await self.player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
-            if Task.isCancelled { return }
-            self.player.play()
-            self.isPlaying = true
-            try? await Task.sleep(nanoseconds: UInt64(length * 1_000_000_000))
-            if Task.isCancelled { return }
-            self.player.pause()
-            self.isPlaying = false
-        }
+        Haptics.tap()
+        clip.play(seconds: finished ? 31 : steps[min(stage, steps.count - 1)])
     }
+
+    // MARK: Guessing
 
     func skip() {
         guard phase == .playing else { return }
-        guesses.append("Skipped")
+        guesses.append(Guess(text: "Skipped", skipped: true))
         advance()
     }
 
-    func submit(_ guess: Song) {
+    func submit(_ s: Suggestion) {
         guard phase == .playing, let answer = song else { return }
         suggestions = []
-        let sameTitle = normalize(guess.title) == normalize(answer.title)
-        let a = normalize(guess.artist), b = normalize(answer.artist)
-        if guess.id == answer.id || (sameTitle && (a.contains(b) || b.contains(a))) {
-            phase = .won
-            streak += 1
-            playClip()
+        if isCorrect(s, answer: answer) {
+            showToast("Correct! 🎉", good: true)
+            finish(won: true)
         } else {
-            guesses.append("\(guess.title) – \(guess.artist)")
+            guesses.append(Guess(text: s.secondary.isEmpty ? s.primary : "\(s.primary) – \(s.secondary.components(separatedBy: " · ").first ?? "")", skipped: false))
+            showToast("Not quite", good: false)
+            Haptics.error()
             advance()
         }
     }
 
+    /// Return key: take the exact match, otherwise the top suggestion, otherwise compare the raw text.
+    func submitTyped(_ text: String) {
+        let t = text.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty, phase == .playing, let answer = song else { return }
+        let raw = Suggestion(id: "typed", primary: t, secondary: "", art: nil, song: nil, artistName: t)
+        if isCorrect(raw, answer: answer) { submit(raw); return }
+        if let exact = suggestions.first(where: { normalize($0.primary) == normalize(t) }) { submit(exact); return }
+        if let top = suggestions.first { submit(top); return }
+        submit(raw)
+    }
+
+    private func isCorrect(_ s: Suggestion, answer: Song) -> Bool {
+        switch mode {
+        case .song:
+            if let g = s.song {
+                if g.id == answer.id { return true }
+                let a = normalize(g.artist), b = normalize(answer.artist)
+                return normalize(g.title) == normalize(answer.title) && (a.contains(b) || b.contains(a))
+            }
+            return normalize(s.primary) == normalize(answer.title)
+        case .artist:
+            let a = normalize(s.artistName), b = normalize(answer.artist)
+            guard !a.isEmpty else { return false }
+            return a == b || (a.count >= 4 && b.contains(a)) || (b.count >= 4 && a.contains(b))
+        }
+    }
+
     private func advance() {
-        if stage < Self.steps.count - 1 {
+        if stage < steps.count - 1 {
             stage += 1
             playClip()
         } else {
-            phase = .lost
-            streak = 0
-            playClip()
+            finish(won: false)
         }
     }
+
+    private func finish(won: Bool) {
+        phase = won ? .won : .lost
+        if won { Haptics.success() } else { Haptics.error() }
+        let counts = !(isDaily && dailyDone)
+        if counts {
+            stats.played += 1
+            if won {
+                stats.won += 1; stats.streak += 1
+                stats.bestStreak = max(stats.bestStreak, stats.streak)
+                stats.dist[min(stage, 4)] += 1
+            } else {
+                stats.streak = 0
+            }
+            if let data = try? JSONEncoder().encode(stats) { d.set(data, forKey: "stats") }
+        }
+        if isDaily && counts {
+            dailyResult = "\(dayNumber):\(won ? "W" : "L"):\(stage + 1)"
+            d.set(dailyResult, forKey: "dailyResult")
+        }
+        clip.play(seconds: 31)
+    }
+
+    func resetStats() {
+        stats = Stats()
+        d.removeObject(forKey: "stats")
+    }
+
+    // MARK: Suggestions
 
     func updateSuggestions(for query: String) {
         searchTask?.cancel()
         let q = query.trimmingCharacters(in: .whitespaces)
         guard q.count >= 2 else { suggestions = []; return }
+        let m = mode
         searchTask = Task {
-            try? await Task.sleep(nanoseconds: 250_000_000)
+            try? await Task.sleep(nanoseconds: 200_000_000)
             if Task.isCancelled { return }
-            if let r = try? await ITunes.search(q, limit: 25, kpopOnly: true), !Task.isCancelled {
-                suggestions = Array(r.prefix(6))
-            }
+            var result: [Suggestion] = []
+            do {
+                if m == .song { result = try await ITunes.songSuggestions(q) }
+                else { result = try await ITunes.artistSuggestions(q) }
+            } catch { return }
+            if Task.isCancelled { return }
+            suggestions = result
         }
     }
 
+    // MARK: Hints
+
+    func nextHint() {
+        guard hintsOn, hintLevel < 3 else { return }
+        hintLevel += 1
+        Haptics.tap()
+    }
+
+    var hintTexts: [String] {
+        guard let s = song else { return [] }
+        var out: [String] = []
+        if hintLevel >= 1 { out.append(s.year.map { "Released in \($0)" } ?? "Year unknown") }
+        if hintLevel >= 2 { out.append("Genre: \(s.genre ?? "Unknown")") }
+        if hintLevel >= 3 {
+            if mode == .song { out.append("Artist starts with “\(s.artist.prefix(1).uppercased())”") }
+            else { out.append("Title starts with “\(s.title.prefix(1).uppercased())”") }
+        }
+        return out
+    }
+
+    // MARK: Sharing / toast
+
     var shareText: String {
-        let row = Self.steps.indices.map { i -> String in
-            if phase == .won && i == stage { return "🟩" }
-            if i < guesses.count { return guesses[i] == "Skipped" ? "⬛" : "🟥" }
+        let row = steps.indices.map { i -> String in
+            if phase == .won && i == guesses.count { return "🟩" }
+            if i < guesses.count { return guesses[i].skipped ? "⬛" : "🟥" }
             return "⬜"
         }.joined()
-        return "Songuesser K-Pop \(row)\nThink you can beat it?"
+        let label = isDaily ? "Daily #\(dayNumber)" : "\(genre.name) · \(era.rawValue) · \(difficulty.rawValue)"
+        let hints = hintLevel > 0 ? " (💡\(hintLevel))" : ""
+        return "Songuesser \(label)\n\(row)\(hints)\nBeat me: https://github.com/Lycro0/songuesser"
+    }
+
+    private func showToast(_ text: String, good: Bool) {
+        let t = Toast(text: text, good: good)
+        withAnimation(.spring()) { toast = t }
+        toastTask?.cancel()
+        toastTask = Task {
+            try? await Task.sleep(nanoseconds: 1_600_000_000)
+            if Task.isCancelled { return }
+            withAnimation { if toast == t { toast = nil } }
+        }
     }
 }

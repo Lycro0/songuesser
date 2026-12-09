@@ -17,6 +17,9 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
+      - name: Generate app icon
+        run: swift scripts/make_icon.swift Songuesser/Assets.xcassets/AppIcon.appiconset/icon.png
+
       - name: Generate Xcode project
         run: xcodegen generate
 
